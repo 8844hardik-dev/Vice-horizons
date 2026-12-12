@@ -53,6 +53,7 @@ export class PlayerController {
     this.isAimWeapon = false;
 
     this.inVehicle = null;
+    this.inHelicopter = null;
     this.ridingRemote = null;
     this.keys = new Set();
 
@@ -63,6 +64,7 @@ export class PlayerController {
 
     // Dedicated Driving touch controls
     this.driveInput = { accel: false, brake: false, nitro: false, left: false, right: false };
+    this.heliInput = { throttle: 0, moveX: 0, moveY: 0 };
 
     this.horizSpeed = 0;
     this.isSprinting = false;
@@ -109,8 +111,8 @@ export class PlayerController {
     return true;
   }
 
-  takeDamage(amount) {
-    if (this.inVehicle || this.ridingRemote) return;
+  takeDamage(amount, bypassVehicle = false) {
+    if (!bypassVehicle && (this.inVehicle || this.inHelicopter || this.ridingRemote)) return;
     this.hp = Math.max(0, this.hp - amount);
     if (this.hp <= 0 && this.onWasted) {
       this.onWasted();
@@ -125,7 +127,7 @@ export class PlayerController {
 
   respawn() {
     this.hp = this.maxHp;
-    if (this.inVehicle || this.ridingRemote) this.exitVehicle();
+    if (this.inVehicle || this.inHelicopter || this.ridingRemote) this.exitVehicle();
     this.body.setTranslation({ x: -43, y: 1.5, z: -43 }, true);
     this.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
   }
@@ -257,6 +259,17 @@ export class PlayerController {
     domElement.addEventListener('touchcancel', endTouch, { passive: true });
   }
 
+  enterHelicopter(heli) {
+    this.stopGrapple();
+    this.inVehicle = null;
+    this.ridingRemote = null;
+    this.inHelicopter = heli;
+    heli.driver = this;
+    this.mesh.visible = false;
+    this.body.setEnabled(false);
+    this.cameraYaw = heli.yaw + Math.PI;
+  }
+
   enterVehicle(vehicle) {
     this.stopGrapple();
     this.ridingRemote = null;
@@ -275,6 +288,16 @@ export class PlayerController {
   }
 
   exitVehicle() {
+    if (this.inHelicopter) {
+      const hp = this.inHelicopter.getPosition();
+      this.inHelicopter.onDriverExit();
+      this.inHelicopter = null;
+      this.body.setEnabled(true);
+      this.body.setTranslation({ x: hp.x + 2.6, y: hp.y + 0.4, z: hp.z }, true);
+      this.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
+      this.mesh.visible = true;
+      return;
+    }
     if (this.ridingRemote) {
       const rp = this.ridingRemote.pos;
       this.ridingRemote = null;
@@ -311,6 +334,15 @@ export class PlayerController {
         this._updateChaseCamera(dt, camera, this.ridingRemote.pos, this.ridingRemote.yaw, this.horizSpeed);
         return;
       }
+    }
+
+    if (this.inHelicopter) {
+      const hPos = this.inHelicopter.getPosition();
+      this.position.copy(hPos);
+      this.yaw = this.inHelicopter.yaw;
+      this.horizSpeed = this.inHelicopter.speedKmh;
+      this._updateChaseCamera(dt, camera, hPos, this.inHelicopter.yaw, this.inHelicopter.speedKmh, 13.5);
+      return;
     }
 
     if (this.inVehicle) {
@@ -495,7 +527,7 @@ export class PlayerController {
     camera.lookAt(this.position.x, this.position.y + 1.25, this.position.z);
   }
 
-  _updateChaseCamera(dt, camera, vPos, vYaw, speedKmh) {
+  _updateChaseCamera(dt, camera, vPos, vYaw, speedKmh, dist = 9.0) {
     if (this.cameraMode === '1ST') {
       const fwd = new THREE.Vector3(Math.sin(vYaw), 0, Math.cos(vYaw));
       const eye = new THREE.Vector3(vPos.x, vPos.y + 0.58, vPos.z).addScaledVector(fwd, 0.35);
@@ -513,7 +545,6 @@ export class PlayerController {
     }
 
     const pitch = Math.max(0.12, this.cameraPitch);
-    const dist = 9.0;
     const horiz = Math.cos(pitch) * dist;
     const vert = Math.sin(pitch) * dist;
     const cx = vPos.x + Math.sin(this.cameraYaw) * horiz;

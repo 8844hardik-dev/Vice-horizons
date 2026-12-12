@@ -12,6 +12,7 @@ Low-memory Vice City sunset open-world multiplayer browser game built with **Thr
   - **Spider Claw**: Bought from Ammu-Vice Shop (`$350`), crosshair + rope beam — pulls NPCs & Cars in an arc toward you, or grapples & swings Spider-Man style from building to building (supports mid-air re-grappling).
 - **Ammu-Vice Weapon Shops & Live GPS Routing**: 3 neon shops marked on the 2D Map (`$`). Tap any Shop or moving Remote Player on the Fullscreen Map to highlight a live shortest-road GPS route. Step into the glowing shop circle to buy weapons, ammo, or medkits with Cash earned from NPCs/Cops.
 - **Multiplayer (5-Player Cap)**: Create/Join room codes, floating Nametags, synced `HumanRig` animations & sculpted cars, **shared-car passenger seating** (sit in a friend's car), and PvP combat without triggering NPCs or Police.
+- **Fort Vice Military Base & Attack Helicopter**: Curved ocean bridge leads outside the city island to Fort Vice (walls, watchtowers, cover crates, sniper-hackable alarm box for 10s guard stun, medkit, and Helipad). Hijack the 1-seater Attack Helicopter (10m-radius missiles, rooftop landing, 3-min despawn, 12s escape from 3-Star Bazooka cops) using right-side Up/Down lever, flight joystick, and Fire button.
 - **Vehicles & Police**: 3 sculpted car types (`CHEETAH`, `STINGER`, `POLICE`), **NITRO** works with or without GAS, police cars stop near the player and deploy cops on foot, 10-hit player durability, and rare armed NPCs with pistols.
 
 ## File Structure
@@ -20,6 +21,8 @@ Low-memory Vice City sunset open-world multiplayer browser game built with **Thr
 - `RemotePlayerManager.js` — Remote player interpolation, Nametags, passenger seating, and PvP hit detection.
 - `WeaponSystem.js` — Weapon specs (`FIST`, `PISTOL`, `M4`, `KATANA`), 1st-person viewmodel & reload animation, tracers, katana flair, and glowing ammo pickups.
 - `ShopManager.js` — 3 Ammu-Vice 3D shop buildings with rooftop neon signs, exterior gate graphics, and glowing entry circles.
+- `MilitaryBase.js` — Curved ocean bridge, fortified Military Base island, sniper hack box (10s stun), and armed guards.
+- `Helicopter.js` — 1-seater Attack Helicopter with rotor/tilt animation, 10m missiles, Bazooka cop rockets, rooftop landing, and 3-min despawn.
 - `ShopUI.js` — Lazy-loaded Ammu-Vice Shop interior scene (weapon rack, clerk, counter) loaded via `import('./ShopUI.js')` only when entering the circle.
 - `GameEngine.js` — Main loop, combat/wanted logic, shop/ammo integration, dynamic resolution, and HUD updates.
 - `PlayerController.js` — Articulated player physics, Cash, over-the-shoulder crosshair aim, 360° free aim swipe for guns/claw, Spider-Man grapple, and passenger mode.

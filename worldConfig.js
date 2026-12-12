@@ -4,7 +4,7 @@ export const WORLD_CONFIG = {
   CHUNK_SIZE: 100,
   WORLD_GRID_RADIUS: 20,
   ISLAND_RADIUS: 11,
-  BORDER_LIMIT: 1450, // World border wall distance from center
+  BORDER_LIMIT: 1550, // World border wall distance from center
   WORLD_SEED: 19860515,
 
   // Streaming rings

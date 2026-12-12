@@ -14,6 +14,8 @@ import { NetworkManager } from './NetworkManager.js';
 import { RemotePlayerManager } from './RemotePlayerManager.js';
 import { WeaponSystem } from './WeaponSystem.js';
 import { ShopManager } from './ShopManager.js';
+import { MilitaryBase } from './MilitaryBase.js';
+import { Helicopter } from './Helicopter.js';
 
 export class GameEngine {
   constructor(canvas, ui) {
@@ -61,6 +63,8 @@ export class GameEngine {
     this.npcs = null;
     this.weapons = null;
     this.shops = null;
+    this.militaryBase = null;
+    this.helicopter = null;
     this.minimap = ui.minimapCanvas ? new Minimap(ui.minimapCanvas, ui.fullMapCanvas) : null;
 
     this.network = new NetworkManager();
@@ -107,9 +111,66 @@ export class GameEngine {
     this.npcs = new NPCManager(this.scene);
     this.weapons = new WeaponSystem(this.scene, this.camera);
     this.shops = new ShopManager(this.scene);
+    this.militaryBase = new MilitaryBase(this.scene, this.physicsWorld);
+    this.helicopter = new Helicopter(this.scene, this.physicsWorld);
     this.remotePlayers = new RemotePlayerManager(this.scene);
 
     this._wireNetwork();
+
+    this.militaryBase.onGuardShoot = (from, to) => {
+      this.weapons.spawnTracer(from, to, '#ffd166');
+    };
+    this.militaryBase.onHitPlayer = (dmg) => {
+      this.player.takeDamage(dmg);
+    };
+    this.militaryBase.onGuardKilled = (g) => {
+      this.player.addCash(150);
+      this.weapons.spawnAmmoPickup(g.mesh.position.x, g.mesh.position.z, 25);
+    };
+    this.militaryBase.onHacked = () => {
+      this.showToast('SECURITY HACKED! GUARDS STUNNED 10s', 3.0);
+    };
+
+    this.helicopter.onHitPlayer = (dmg) => {
+      this.player.takeDamage(dmg, true);
+    };
+    this.helicopter.onExplode = (pos, radius) => {
+      this.militaryBase.explodeAt(pos, radius);
+      const r2 = radius * radius;
+      for (const npc of this.npcs.npcs) {
+        if (npc.dead) continue;
+        const dx = npc.mesh.position.x - pos.x;
+        const dz = npc.mesh.position.z - pos.z;
+        if (dx * dx + dz * dz <= r2) {
+          npc.hp = 0;
+          npc.dead = true;
+          npc.deadTimer = 4.5;
+          if (this.npcs.onKillNPC) this.npcs.onKillNPC(npc, 'car');
+        }
+      }
+      for (const v of this.vehicles.vehicles) {
+        if (v.driver) continue;
+        const vp = v.getPosition();
+        const dx = vp.x - pos.x;
+        const dz = vp.z - pos.z;
+        const d2 = dx * dx + dz * dz;
+        if (d2 <= r2) {
+          const d = Math.sqrt(d2) || 1;
+          v.body.setLinvel({ x: (dx / d) * 22, y: 11, z: (dz / d) * 22 }, true);
+        }
+      }
+      if (this.network.connected) {
+        for (const rp of this.remotePlayers.players.values()) {
+          const dx = rp.pos.x - pos.x;
+          const dz = rp.pos.z - pos.z;
+          const d2 = dx * dx + dz * dz;
+          if (d2 <= r2) {
+            const d = Math.sqrt(d2) || 1;
+            this.network.sendHit(rp.id, 45, (dx / d) * 14, (dz / d) * 14);
+          }
+        }
+      }
+    };
 
     this.vehicles.onPoliceDeploy = (policeCar) => {
       const cp = policeCar.getPosition();
@@ -124,6 +185,7 @@ export class GameEngine {
     this.player.onMeleeHit = (origin, fwdDir, spec) => {
       const cause = spec.id === 'KATANA' ? 'katana' : 'punch';
       this.npcs.tryHit(origin, fwdDir, spec.range, spec.npcDmg, cause);
+      this.militaryBase.tryMeleeGuard(origin, fwdDir, spec.range, spec.npcDmg);
 
       // PvP melee hit — never triggers NPCs or Police
       const remoteHit = this.remotePlayers.tryHitRemote(origin, fwdDir, spec.range, spec.playerDmg);
@@ -133,6 +195,8 @@ export class GameEngine {
     };
 
     this.player.onShootHit = (rayOrigin, rayDir, spec) => {
+      const hackHit = this.militaryBase.tryShootHackBox(rayOrigin, rayDir, spec.range);
+      const guardRes = this.militaryBase.tryShootGuard(rayOrigin, rayDir, spec.range, spec.npcDmg);
       const npcRes = this.npcs.tryShootHit(rayOrigin, rayDir, spec.range, spec.npcDmg, 'gun');
       const remoteRes = this.remotePlayers.tryShootRemote(rayOrigin, rayDir, spec.range, spec.playerDmg);
 
@@ -145,6 +209,10 @@ export class GameEngine {
         endPos = npcRes.hitPos;
       } else if (remoteRes) {
         endPos = remoteRes.hitPos;
+      } else if (hackHit) {
+        endPos = hackHit;
+      } else if (guardRes) {
+        endPos = guardRes.hitPos;
       }
 
       const muzzleStart = new THREE.Vector3(
@@ -326,9 +394,26 @@ export class GameEngine {
 
   toggleVehicle() {
     if (!this.player || this.paused || this.wastedTimer > 0) return;
-    if (this.player.inVehicle || this.player.ridingRemote) {
+    if (this.player.inVehicle || this.player.inHelicopter || this.player.ridingRemote) {
       this.player.exitVehicle();
       return;
+    }
+
+    const heliPos = this.helicopter.getPosition();
+    const heliDist = Math.hypot(heliPos.x - this.player.position.x, heliPos.z - this.player.position.z);
+    if (heliDist < 5.4 && Math.abs(heliPos.y - this.player.position.y) < 3.5) {
+      let remoteFlying = false;
+      for (const rp of this.remotePlayers.players.values()) {
+        if (rp.inHeli) remoteFlying = true;
+      }
+      if (!remoteFlying && !this.helicopter.driver) {
+        this.weapons.scoped = false;
+        this.player.enterHelicopter(this.helicopter);
+        this.wantedLevel = 3;
+        this.wantedTimer = 12.0; // Survive 12s to clear 3-Star Bazooka cops
+        this.showToast('CHOPPER HIJACKED! SURVIVE 12s!', 3.0);
+        return;
+      }
     }
 
     const localCar = this.vehicles.findNearestVehicle(this.player.position);
@@ -370,7 +455,10 @@ export class GameEngine {
     window.addEventListener('keydown', (e) => {
       if (this.paused) return;
       if (e.code === 'KeyE' || e.code === 'KeyF') this.toggleVehicle();
-      if (e.code === 'KeyJ') this.player.triggerAttack(this.weapons, this.camera);
+      if (e.code === 'KeyJ') {
+        if (this.player.inHelicopter) this.helicopter.fireMissile(this.camera);
+        else this.player.triggerAttack(this.weapons, this.camera);
+      }
       if (e.code === 'KeyR' && this.weapons.current === 'M4' && this.weapons.m4Ammo > 0) this.weapons.triggerReload();
       if (e.code === 'KeyV') this.toggleScope();
       if (e.code === 'KeyC') this.toggleCamera();
@@ -463,6 +551,8 @@ export class GameEngine {
 
         this.blobShadows.beginFrame();
         this.chunkStreamer.collectPropShadows(this.blobShadows);
+        this.militaryBase.update(dt, this.player.position, this.player);
+        this.helicopter.update(dt, this.player.keys, this.player.heliInput, this.wantedLevel, this.chunkStreamer);
         this.vehicles.update(
           dt,
           this.player.position,
@@ -485,6 +575,7 @@ export class GameEngine {
             speed: +this.player.horizSpeed.toFixed(2),
             sprinting: this.player.isSprinting,
             punching: this.player.punchTimer > 0.15,
+            inHeli: Boolean(this.player.inHelicopter),
             inCar: inAnyCar,
             isPassenger: Boolean(this.player.ridingRemote),
             ridingHostId: this.player.ridingRemote?.id || null,
@@ -564,15 +655,30 @@ export class GameEngine {
       this.ui.btnPunch.textContent = spec.btnText;
     }
 
+    const inHeli = Boolean(this.player.inHelicopter);
     const inCar = Boolean(this.player.inVehicle || this.player.ridingRemote);
     const isPassenger = Boolean(this.player.ridingRemote);
-    this.ui.footControls.classList.toggle('hidden', inCar);
-    this.ui.driveControls.classList.toggle('hidden', !inCar || isPassenger);
+    this.ui.footControls.classList.toggle('hidden', inCar || inHeli);
+    this.ui.driveControls.classList.toggle('hidden', !inCar || isPassenger || inHeli);
+    if (this.ui.heliControls) {
+      this.ui.heliControls.classList.toggle('hidden', !inHeli);
+    }
+    if (this.ui.heliDespawnBadge) {
+      if (!this.helicopter.driver && this.helicopter.despawnTimer > 0) {
+        const secs = Math.ceil(this.helicopter.despawnTimer);
+        const m = Math.floor(secs / 60);
+        const s = String(secs % 60).padStart(2, '0');
+        this.ui.heliDespawnBadge.textContent = `HELI DESPAWN ${m}:${s}`;
+        this.ui.heliDespawnBadge.classList.remove('hidden');
+      } else {
+        this.ui.heliDespawnBadge.classList.add('hidden');
+      }
+    }
     if (this.ui.passengerBar) {
       this.ui.passengerBar.classList.toggle('hidden', !isPassenger);
     }
 
-    const showCrosshair = !inCar && (spec.id === 'PISTOL' || spec.id === 'M4' || spec.id === 'CLAW');
+    const showCrosshair = !inCar && !inHeli && (spec.id === 'PISTOL' || spec.id === 'M4' || spec.id === 'CLAW');
     if (this.ui.crosshair) {
       this.ui.crosshair.classList.toggle('hidden', !showCrosshair);
       this.ui.crosshair.classList.toggle('scoped', this.weapons.scoped);
@@ -585,7 +691,12 @@ export class GameEngine {
       this.ui.btnScope.classList.toggle('active', this.weapons.scoped);
     }
 
-    if (inCar) {
+    if (inHeli) {
+      this.ui.hudMode.textContent = 'ATTACK HELI';
+      this.ui.hudPrompt.classList.add('hidden');
+      this.ui.speedometer.classList.remove('hidden');
+      this.ui.statSpeed.textContent = `${this.player.horizSpeed}`;
+    } else if (inCar) {
       this.ui.hudMode.textContent = isPassenger ? 'PASSENGER' : this.player.inVehicle.type;
       this.ui.hudPrompt.classList.add('hidden');
       this.ui.speedometer.classList.remove('hidden');
@@ -593,11 +704,14 @@ export class GameEngine {
     } else {
       this.ui.hudMode.textContent = 'ON FOOT';
       this.ui.speedometer.classList.add('hidden');
+      const hp = this.helicopter.getPosition();
+      const nearHeli = !this.helicopter.driver && Math.hypot(hp.x - this.player.position.x, hp.z - this.player.position.z) < 5.4;
       const nearLocal = this.vehicles.findNearestVehicle(this.player.position);
       const nearRemote = this.remotePlayers.findNearestCar(this.player.position);
-      const nearAny = Boolean(nearLocal || nearRemote);
+      const nearAny = Boolean(nearHeli || nearLocal || nearRemote);
       this.ui.hudPrompt.classList.toggle('hidden', !nearAny);
       this.ui.btnCar.classList.toggle('hidden', !nearAny);
+      this.ui.btnCar.textContent = nearHeli ? 'HELI' : 'CAR';
     }
   }
 }

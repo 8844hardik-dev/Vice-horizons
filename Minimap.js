@@ -1,6 +1,7 @@
 import { WORLD_CONFIG } from './worldConfig.js';
 import { getDistrict } from './CityGenerator.js';
 import { SHOPS } from './ShopManager.js';
+import { MILITARY_BASE, BRIDGE_POINTS } from './MilitaryBase.js';
 
 const DISTRICT_COLORS = {
   OCEAN: '#14445c',
@@ -72,11 +73,22 @@ export class Minimap {
       }
     }
 
+    // Check Military Base
+    const bx = cx + (MILITARY_BASE.helipadX - this.panX) * this.fullZoom;
+    const bz = cy + (MILITARY_BASE.helipadZ - this.panZ) * this.fullZoom;
+    if (Math.hypot(sx - bx, sy - bz) <= 32) {
+      this.gpsTarget = { type: 'base', base: MILITARY_BASE };
+      return this.gpsTarget;
+    }
+
     return null;
   }
 
   _getTargetPos(remotePlayers) {
     if (!this.gpsTarget) return null;
+    if (this.gpsTarget.type === 'base') {
+      return { x: MILITARY_BASE.helipadX, z: MILITARY_BASE.helipadZ, label: MILITARY_BASE.name };
+    }
     if (this.gpsTarget.type === 'shop') {
       return { x: this.gpsTarget.shop.x, z: this.gpsTarget.shop.z, label: this.gpsTarget.shop.name };
     }
@@ -97,6 +109,12 @@ export class Minimap {
   }
 
   _computeRoadPath(px, pz, tx, tz) {
+    if (px <= 1060 && tx >= 1180) {
+      const pts = this._computeRoadPath(px, pz, BRIDGE_POINTS[0].x, BRIDGE_POINTS[0].z);
+      for (const bp of BRIDGE_POINTS) pts.push(bp);
+      pts.push({ x: tx, z: tz });
+      return pts;
+    }
     const dist = Math.hypot(tx - px, tz - pz);
     if (dist < 28) {
       return [{ x: px, z: pz }, { x: tx, z: tz }];
@@ -295,12 +313,48 @@ export class Minimap {
       ctx.fillRect(startX, rz - roadW * 0.5, spanPx, roadW);
     }
 
+    // Curved Ocean Bridge
+    ctx.save();
+    ctx.strokeStyle = '#3b374f';
+    ctx.lineWidth = Math.max(2, 14 * scale);
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    for (let i = 0; i < BRIDGE_POINTS.length; i++) {
+      const bx = (BRIDGE_POINTS[i].x - originX) * scale;
+      const bz = (BRIDGE_POINTS[i].z - originZ) * scale;
+      if (i === 0) ctx.moveTo(bx, bz);
+      else ctx.lineTo(bx, bz);
+    }
+    ctx.stroke();
+
+    // Military Base Island (Red Restricted Zone)
+    const mbX = (MILITARY_BASE.x - 98 - originX) * scale;
+    const mbZ = (MILITARY_BASE.z - 88 - originZ) * scale;
+    ctx.fillStyle = '#4a3d36';
+    ctx.fillRect(mbX, mbZ, 196 * scale, 176 * scale);
+    ctx.strokeStyle = '#ff2a55';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(mbX, mbZ, 196 * scale, 176 * scale);
+
+    // Helipad H icon
+    const hx = (MILITARY_BASE.helipadX - originX) * scale;
+    const hz = (MILITARY_BASE.helipadZ - originZ) * scale;
+    ctx.fillStyle = '#ffd166';
+    ctx.font = `bold ${Math.max(9, Math.round(12 * Math.min(1, scale * 3)))}px sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('H', hx, hz);
+    ctx.restore();
+
     if (showLabels && scale >= 0.08) {
       ctx.fillStyle = 'rgba(255, 209, 102, 0.72)';
       ctx.font = 'bold 11px sans-serif';
       ctx.textAlign = 'center';
       ctx.fillText('DOWNTOWN', (0 - originX) * scale, (0 - originZ) * scale);
       ctx.fillText('BEACH STRIP', ((ir - 1) * chunk - originX) * scale, (0 - originZ) * scale);
+      ctx.fillStyle = '#ff2a55';
+      ctx.fillText('MILITARY BASE', (MILITARY_BASE.x - originX) * scale, (MILITARY_BASE.z - 102 - originZ) * scale);
     }
   }
 

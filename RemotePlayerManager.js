@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { createHumanRig, animateHumanWalk } from './HumanRig.js';
 import { buildVehicleMesh } from './VehicleModels.js';
+import { buildHelicopterMesh } from './Helicopter.js';
 
 const REMOTE_SHIRTS = ['#ff3e8a', '#ffd166', '#2ce8f5', '#c77dff', '#ff8c42'];
 
@@ -69,6 +70,8 @@ export class RemotePlayerManager {
       tag,
       carMesh: null,
       carType: null,
+      heliBuilt: null,
+      inHeli: false,
       carColor: '#2ce8f5',
       carWheels: [],
       targetPos: new THREE.Vector3(initialState?.x || -43, initialState?.y || 0, initialState?.z || -43),
@@ -95,6 +98,7 @@ export class RemotePlayerManager {
     p.tag.tex.dispose();
     p.tag.mat.dispose();
     if (p.carMesh) this.scene.remove(p.carMesh);
+    if (p.heliBuilt) this.scene.remove(p.heliBuilt.group);
     this.players.delete(id);
   }
 
@@ -110,12 +114,26 @@ export class RemotePlayerManager {
       p.punchTimer = 0.3;
     }
 
+    p.inHeli = Boolean(state.inHeli);
     p.inCar = Boolean(state.inCar);
     p.isPassenger = Boolean(state.isPassenger);
     p.ridingHostId = state.ridingHostId || null;
     if (state.carColor) p.carColor = state.carColor;
 
-    if (p.inCar && !p.isPassenger) {
+    if (p.inHeli) {
+      if (!p.heliBuilt) {
+        p.heliBuilt = buildHelicopterMesh();
+        this.scene.add(p.heliBuilt.group);
+      }
+      if (p.carMesh) p.carMesh.visible = false;
+      p.humanMesh.visible = false;
+      p.heliBuilt.group.visible = true;
+      if (p.tag.sprite.parent !== p.heliBuilt.group) {
+        p.heliBuilt.group.add(p.tag.sprite);
+        p.tag.sprite.position.set(0, 3.0, 0);
+      }
+    } else if (p.inCar && !p.isPassenger) {
+      if (p.heliBuilt) p.heliBuilt.group.visible = false;
       const cType = state.carType || 'CHEETAH';
       if (!p.carMesh || p.carType !== cType) {
         if (p.carMesh) this.scene.remove(p.carMesh);
@@ -130,6 +148,7 @@ export class RemotePlayerManager {
       p.humanMesh.visible = false;
       p.carMesh.visible = true;
     } else if (p.inCar && p.isPassenger) {
+      if (p.heliBuilt) p.heliBuilt.group.visible = false;
       if (p.carMesh) p.carMesh.visible = false;
       if (p.tag.sprite.parent !== p.humanMesh) {
         p.humanMesh.add(p.tag.sprite);
@@ -137,6 +156,7 @@ export class RemotePlayerManager {
       }
       p.humanMesh.visible = true;
     } else {
+      if (p.heliBuilt) p.heliBuilt.group.visible = false;
       if (p.carMesh) p.carMesh.visible = false;
       if (p.tag.sprite.parent !== p.humanMesh) {
         p.humanMesh.add(p.tag.sprite);
@@ -231,7 +251,12 @@ export class RemotePlayerManager {
       while (diff < -Math.PI) diff += Math.PI * 2;
       p.yaw += diff * lerpT;
 
-      if (p.inCar && !p.isPassenger && p.carMesh) {
+      if (p.inHeli && p.heliBuilt) {
+        p.heliBuilt.group.position.set(p.pos.x, p.pos.y - 1.0, p.pos.z);
+        p.heliBuilt.group.rotation.y = p.yaw;
+        p.heliBuilt.mainRotor.rotation.y += dt * 26;
+        p.heliBuilt.tailRotor.rotation.x += dt * 32;
+      } else if (p.inCar && !p.isPassenger && p.carMesh) {
         p.carMesh.position.set(p.pos.x, p.pos.y - 0.52, p.pos.z);
         p.carMesh.rotation.y = p.yaw;
         for (const w of p.carWheels) w.rotation.x += p.speed * dt * 0.8;

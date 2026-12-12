@@ -74,6 +74,8 @@ const ui = {
   statSpeed: document.getElementById('stat-speed'),
   footControls: document.getElementById('foot-controls'),
   driveControls: document.getElementById('drive-controls'),
+  heliControls: document.getElementById('heli-controls'),
+  heliDespawnBadge: document.getElementById('heli-despawn-badge'),
   passengerBar: document.getElementById('passenger-bar'),
   btnCar,
   btnCam,
@@ -341,7 +343,7 @@ fullMapCanvas.addEventListener(
 
 // Virtual Analog Joystick (On Foot)
 let joyTouchId = null;
-const maxRadius = 42;
+const maxRadius = 54;
 
 function updateJoystick(clientX, clientY) {
   const rect = joystickZone.getBoundingClientRect();
@@ -493,3 +495,105 @@ bindTap(btnDriveCam, () => engine.toggleCamera());
 bindTap(btnScope, () => engine.toggleScope());
 bindTap(btnPassCam, () => engine.toggleCamera());
 bindTap(btnPassExit, () => engine.toggleVehicle());
+
+// Helicopter Right-Side Up/Down Lever, Flight Joystick & Missile Fire
+const heliLeverZone = document.getElementById('heli-lever-zone');
+const heliLeverThumb = document.getElementById('heli-lever-thumb');
+const heliJoyZone = document.getElementById('heli-joy-zone');
+const heliJoyKnob = document.getElementById('heli-joy-knob');
+const btnHeliFire = document.getElementById('btn-heli-fire');
+const btnHeliCam = document.getElementById('btn-heli-cam');
+const btnHeliExit = document.getElementById('btn-heli-exit');
+
+let leverTouchId = null;
+function updateHeliLever(clientY) {
+  const rect = heliLeverZone.getBoundingClientRect();
+  const cy = rect.top + rect.height / 2;
+  const maxD = 42;
+  const dy = Math.max(-maxD, Math.min(maxD, clientY - cy));
+  heliLeverThumb.style.transform = `translate(-50%, calc(-50% + ${dy}px))`;
+  if (engine.player) engine.player.heliInput.throttle = -dy / maxD;
+}
+function resetHeliLever() {
+  leverTouchId = null;
+  heliLeverThumb.style.transform = 'translate(-50%, -50%)';
+  if (engine.player) engine.player.heliInput.throttle = 0;
+}
+heliLeverZone.addEventListener('touchstart', (e) => {
+  e.preventDefault();
+  if (leverTouchId !== null) return;
+  leverTouchId = e.changedTouches[0].identifier;
+  updateHeliLever(e.changedTouches[0].clientY);
+}, { passive: false });
+heliLeverZone.addEventListener('touchmove', (e) => {
+  e.preventDefault();
+  for (const t of e.changedTouches) {
+    if (t.identifier === leverTouchId) updateHeliLever(t.clientY);
+  }
+}, { passive: false });
+heliLeverZone.addEventListener('touchend', (e) => {
+  for (const t of e.changedTouches) {
+    if (t.identifier === leverTouchId) resetHeliLever();
+  }
+});
+heliLeverZone.addEventListener('touchcancel', resetHeliLever);
+
+let leverMouse = false;
+heliLeverZone.addEventListener('mousedown', (e) => { leverMouse = true; updateHeliLever(e.clientY); });
+window.addEventListener('mousemove', (e) => { if (leverMouse) updateHeliLever(e.clientY); });
+window.addEventListener('mouseup', () => { if (leverMouse) { leverMouse = false; resetHeliLever(); } });
+
+let heliJoyTouchId = null;
+const heliMaxR = 44;
+function updateHeliJoy(clientX, clientY) {
+  const rect = heliJoyZone.getBoundingClientRect();
+  const cx = rect.left + rect.width / 2;
+  const cy = rect.top + rect.height / 2;
+  let dx = clientX - cx;
+  let dy = clientY - cy;
+  const dist = Math.hypot(dx, dy);
+  if (dist > heliMaxR) {
+    dx = (dx / dist) * heliMaxR;
+    dy = (dy / dist) * heliMaxR;
+  }
+  heliJoyKnob.style.transform = `translate(${dx}px, ${dy}px)`;
+  if (engine.player) {
+    engine.player.heliInput.moveX = dx / heliMaxR;
+    engine.player.heliInput.moveY = dy / heliMaxR;
+  }
+}
+function resetHeliJoy() {
+  heliJoyTouchId = null;
+  heliJoyKnob.style.transform = 'translate(0px, 0px)';
+  if (engine.player) {
+    engine.player.heliInput.moveX = 0;
+    engine.player.heliInput.moveY = 0;
+  }
+}
+heliJoyZone.addEventListener('touchstart', (e) => {
+  e.preventDefault();
+  if (heliJoyTouchId !== null) return;
+  heliJoyTouchId = e.changedTouches[0].identifier;
+  updateHeliJoy(e.changedTouches[0].clientX, e.changedTouches[0].clientY);
+}, { passive: false });
+heliJoyZone.addEventListener('touchmove', (e) => {
+  e.preventDefault();
+  for (const t of e.changedTouches) {
+    if (t.identifier === heliJoyTouchId) updateHeliJoy(t.clientX, t.clientY);
+  }
+}, { passive: false });
+heliJoyZone.addEventListener('touchend', (e) => {
+  for (const t of e.changedTouches) {
+    if (t.identifier === heliJoyTouchId) resetHeliJoy();
+  }
+});
+heliJoyZone.addEventListener('touchcancel', resetHeliJoy);
+
+let heliJoyMouse = false;
+heliJoyZone.addEventListener('mousedown', (e) => { heliJoyMouse = true; updateHeliJoy(e.clientX, e.clientY); });
+window.addEventListener('mousemove', (e) => { if (heliJoyMouse) updateHeliJoy(e.clientX, e.clientY); });
+window.addEventListener('mouseup', () => { if (heliJoyMouse) { heliJoyMouse = false; resetHeliJoy(); } });
+
+bindTap(btnHeliFire, () => engine.helicopter?.fireMissile(engine.camera));
+bindTap(btnHeliCam, () => engine.toggleCamera());
+bindTap(btnHeliExit, () => engine.toggleVehicle());

@@ -38,7 +38,6 @@ class Vehicle {
     cabin.position.set(0, 1.02, -0.15);
     group.add(cabin);
 
-    // Emissive headlights + Vice City neon taillights (trigger subtle bloom)
     const headMat = new THREE.MeshBasicMaterial({ color: '#fff3cc' });
     const tailMat = new THREE.MeshBasicMaterial({ color: '#ff245b' });
     const headLights = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.14, 0.08), headMat);
@@ -47,7 +46,6 @@ class Vehicle {
     tailLights.position.set(0, 0.54, -2.15);
     group.add(headLights, tailLights);
 
-    // Wheels
     const wheelGeo = new THREE.CylinderGeometry(0.34, 0.34, 0.24, 10);
     wheelGeo.rotateZ(Math.PI / 2);
     const wheelMat = new THREE.MeshStandardMaterial({ color: '#14121a', roughness: 0.9 });
@@ -76,7 +74,7 @@ class Vehicle {
     return new THREE.Vector3(p.x, p.y, p.z);
   }
 
-  update(dt, keys) {
+  update(dt, keys, joy, touchSprint, touchJump) {
     const rot = this.body.rotation();
     const q = new THREE.Quaternion(rot.x, rot.y, rot.z, rot.w);
     const euler = new THREE.Euler().setFromQuaternion(q, 'YXZ');
@@ -88,20 +86,22 @@ class Vehicle {
     this.speedKmh = Math.round(Math.abs(forwardSpeed) * 3.6);
 
     if (this.driver) {
-      const throttle =
+      const keyThrottle =
         (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) -
         (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0);
-      const steer =
+      const keySteer =
         (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0) -
         (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0);
-      const boost = keys.has('ShiftLeft') || keys.has('ShiftRight') ? 1.45 : 1.0;
-      const handbrake = keys.has('Space');
+
+      const throttle = THREE.MathUtils.clamp(keyThrottle - joy.y, -1, 1);
+      const steer = THREE.MathUtils.clamp(keySteer - joy.x, -1, 1);
+      const boost = touchSprint || keys.has('ShiftLeft') || keys.has('ShiftRight') ? 1.45 : 1.0;
+      const handbrake = touchJump || keys.has('Space');
 
       const accel = throttle * 28 * boost;
       let nextVx = vel.x + fwdDir.x * accel * dt;
       let nextVz = vel.z + fwdDir.z * accel * dt;
 
-      // Lateral grip damping
       const rightDir = new THREE.Vector3(1, 0, 0).applyQuaternion(q);
       const latSpeed = nextVx * rightDir.x + nextVz * rightDir.z;
       const grip = handbrake ? 0.92 : 0.78;
@@ -119,7 +119,6 @@ class Vehicle {
       const turnDir = forwardSpeed >= -0.5 ? 1 : -1;
       this.body.setAngvel({ x: 0, y: steer * 2.4 * speedFactor * turnDir, z: 0 }, true);
     } else {
-      // Simple AI cruise along straight road axes when unoccupied
       const targetSpeed = 9.5;
       const diff = targetSpeed - forwardSpeed;
       this.body.setLinvel(
@@ -151,7 +150,6 @@ export class VehicleManager {
     this.physicsWorld = physicsWorld;
     this.vehicles = [];
 
-    // Spawn a pooled fleet on nearby roads (including one right next to player start)
     for (let i = 0; i < WORLD_CONFIG.MAX_VEHICLES; i++) {
       const color = CAR_COLORS[i % CAR_COLORS.length];
       const x = i === 0 ? -43 : ((i % 3) - 1) * 100 - 43;
@@ -175,14 +173,13 @@ export class VehicleManager {
     return best;
   }
 
-  update(dt, playerPos, keys, blobShadows) {
+  update(dt, playerPos, keys, joy, touchSprint, touchJump, blobShadows) {
     const recycleR = WORLD_CONFIG.CHUNK_SIZE * 1.45;
     for (let i = 0; i < this.vehicles.length; i++) {
       const v = this.vehicles[i];
-      v.update(dt, keys);
+      v.update(dt, keys, joy, touchSprint, touchJump);
       const vp = v.getPosition();
 
-      // Recycle AI vehicles that drift outside the active 3x3 ring
       if (!v.driver && (Math.abs(vp.x - playerPos.x) > recycleR || Math.abs(vp.z - playerPos.z) > recycleR)) {
         const snapCx = Math.round(playerPos.x / WORLD_CONFIG.CHUNK_SIZE) + (i % 2 === 0 ? -1 : 1);
         const snapCz = Math.round(playerPos.z / WORLD_CONFIG.CHUNK_SIZE);

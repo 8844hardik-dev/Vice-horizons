@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import { WORLD_CONFIG } from './worldConfig.js';
 import { PhysicsWorld } from './PhysicsWorld.js';
 import { SunsetAtmosphere } from './SunsetAtmosphere.js';
 import { BlobShadows } from './BlobShadows.js';
@@ -78,6 +77,10 @@ export class GameEngine {
     this.vehicles = new VehicleManager(this.scene, this.physicsWorld);
     this.npcs = new NPCManager(this.scene);
 
+    this.player.onPunchHit = (origin, fwdDir) => {
+      this.npcs.tryHit(origin, fwdDir);
+    };
+
     this._bindEvents();
     this.atmosphere.update(this.player.position);
     this.post.render();
@@ -91,6 +94,19 @@ export class GameEngine {
       this.running = true;
       this._lastTime = performance.now();
       requestAnimationFrame((t) => this._loop(t));
+    }
+  }
+
+  toggleVehicle() {
+    if (!this.player || this.paused) return;
+    if (this.player.inVehicle) {
+      this.player.exitVehicle();
+    } else {
+      const car = this.vehicles.findNearestVehicle(this.player.position);
+      if (car) {
+        car.driver = this.player;
+        this.player.enterVehicle(car);
+      }
     }
   }
 
@@ -109,17 +125,11 @@ export class GameEngine {
       if (this.paused) return;
 
       if (e.code === 'KeyE' || e.code === 'KeyF') {
-        if (this.player.inVehicle) {
-          this.player.exitVehicle();
-        } else {
-          const car = this.vehicles.findNearestVehicle(this.player.position);
-          if (car) {
-            car.driver = this.player;
-            this.player.enterVehicle(car);
-          }
-        }
+        this.toggleVehicle();
       }
-
+      if (e.code === 'KeyJ' || e.code === 'KeyR') {
+        this.player.triggerPunch();
+      }
       if (e.code === 'KeyP') {
         this.ui.perfPanel.classList.toggle('hidden');
       }
@@ -142,7 +152,15 @@ export class GameEngine {
 
       this.blobShadows.beginFrame();
       this.chunkStreamer.collectPropShadows(this.blobShadows);
-      this.vehicles.update(dt, this.player.position, this.player.keys, this.blobShadows);
+      this.vehicles.update(
+        dt,
+        this.player.position,
+        this.player.keys,
+        this.player.joy,
+        this.player.touchSprint,
+        this.player.touchJump,
+        this.blobShadows
+      );
       this.npcs.update(dt, this.player.position, this.blobShadows);
       this.blobShadows.commit(this.player.position);
 
@@ -174,11 +192,22 @@ export class GameEngine {
       this.ui.hudPrompt.classList.add('hidden');
       this.ui.speedometer.classList.remove('hidden');
       this.ui.statSpeed.textContent = `${this.player.inVehicle.speedKmh}`;
+      this.ui.btnCar.classList.remove('hidden');
+      this.ui.btnCar.textContent = 'EXIT';
+      this.ui.btnJump.textContent = 'BRAKE';
+      this.ui.btnSprint.textContent = 'NITRO';
+      this.ui.btnPunch.classList.add('hidden');
     } else {
       this.ui.hudMode.textContent = 'ON FOOT';
       this.ui.speedometer.classList.add('hidden');
+      this.ui.btnJump.textContent = 'JUMP';
+      this.ui.btnSprint.textContent = 'RUN';
+      this.ui.btnPunch.classList.remove('hidden');
+
       const nearCar = this.vehicles.findNearestVehicle(this.player.position);
       this.ui.hudPrompt.classList.toggle('hidden', !nearCar);
+      this.ui.btnCar.classList.toggle('hidden', !nearCar);
+      this.ui.btnCar.textContent = 'CAR';
     }
   }
 }

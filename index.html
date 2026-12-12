@@ -2,12 +2,22 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
     <title>VICE HORIZON</title>
     <link rel="stylesheet" href="./style.css" />
   </head>
   <body>
     <canvas id="game-canvas"></canvas>
+
+    <!-- Portrait Orientation Prompt (Mobile) -->
+    <div id="rotate-overlay" class="rotate-overlay hidden">
+      <div class="rotate-card">
+        <div class="rotate-icon">&#x21BB;</div>
+        <h2>ROTATE TO LANDSCAPE</h2>
+        <p>VICE HORIZON is designed for landscape mode with dual-thumb controls.</p>
+        <button id="rotate-bypass-btn" class="rotate-bypass-btn">PLAY IN PORTRAIT ANYWAY</button>
+      </div>
+    </div>
 
     <!-- Staged Loading Screen Overlay -->
     <div id="loading-overlay" class="loading-overlay">
@@ -24,12 +34,12 @@
         <button id="enter-btn" class="enter-btn" disabled>INITIALIZING...</button>
 
         <div class="controls-grid">
-          <div><span>WASD / Arrows</span> Move / Drive</div>
-          <div><span>Mouse Drag / Click</span> Orbit Camera</div>
-          <div><span>E / F</span> Enter / Exit Car</div>
-          <div><span>Space</span> Jump / Handbrake</div>
-          <div><span>Shift</span> Sprint / Boost</div>
-          <div><span>P</span> Toggle Perf HUD</div>
+          <div><span>Joystick / WASD</span> Move / Drive</div>
+          <div><span>Right Drag</span> Orbit Camera</div>
+          <div><span>PUNCH / Click</span> Melee Hit</div>
+          <div><span>CAR / E</span> Enter / Exit Car</div>
+          <div><span>JUMP / Space</span> Jump / Brake</div>
+          <div><span>RUN / Shift</span> Sprint / Boost</div>
         </div>
       </div>
     </div>
@@ -39,7 +49,7 @@
       <div class="hud-top-left">
         <div class="hud-logo">VICE HORIZON</div>
         <div id="hud-mode" class="hud-pill">ON FOOT</div>
-        <div id="hud-prompt" class="hud-prompt hidden">Press <strong>E</strong> to drive</div>
+        <div id="hud-prompt" class="hud-prompt hidden">Tap <strong>CAR</strong> or press <strong>E</strong></div>
       </div>
 
       <div id="perf-panel" class="hud-top-right">
@@ -53,6 +63,20 @@
       <div id="speedometer" class="hud-bottom-right hidden">
         <span id="stat-speed">0</span>
         <small>KM/H</small>
+      </div>
+
+      <!-- Mobile / Touch Landscape Controls -->
+      <div id="touch-controls" class="touch-controls">
+        <div id="joystick-zone" class="joystick-zone">
+          <div id="joystick-knob" class="joystick-knob"></div>
+        </div>
+
+        <div class="action-cluster">
+          <button id="btn-car" class="action-btn btn-car hidden" type="button">CAR</button>
+          <button id="btn-sprint" class="action-btn btn-sprint" type="button">RUN</button>
+          <button id="btn-jump" class="action-btn btn-jump" type="button">JUMP</button>
+          <button id="btn-punch" class="action-btn btn-punch" type="button">PUNCH</button>
+        </div>
       </div>
     </div>
 

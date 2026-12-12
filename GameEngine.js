@@ -5,9 +5,11 @@ import { BlobShadows } from './BlobShadows.js';
 import { PostProcessing } from './PostProcessing.js';
 import { DynamicResolution } from './DynamicResolution.js';
 import { ChunkStreamer } from './ChunkStreamer.js';
+import { WorldBorder } from './WorldBorder.js';
 import { PlayerController } from './PlayerController.js';
 import { VehicleManager } from './VehicleManager.js';
 import { NPCManager } from './NPCManager.js';
+import { Minimap } from './Minimap.js';
 
 export class GameEngine {
   constructor(canvas, ui) {
@@ -48,9 +50,15 @@ export class GameEngine {
     this.atmosphere = null;
     this.blobShadows = null;
     this.chunkStreamer = null;
+    this.worldBorder = null;
     this.player = null;
     this.vehicles = null;
     this.npcs = null;
+    this.minimap = ui.minimapCanvas ? new Minimap(ui.minimapCanvas, ui.fullMapCanvas) : null;
+
+    this.wantedLevel = 0;
+    this.wantedTimer = 0;
+    this.wastedTimer = 0;
 
     this._lastTime = performance.now();
     this._fpsAccum = 0;
@@ -61,10 +69,11 @@ export class GameEngine {
     onStage(12, 'Initializing Rapier WASM physics...');
     await this.physicsWorld.init();
 
-    onStage(35, 'Building Vice City sunset atmosphere & bloom...');
+    onStage(35, 'Building Vice City sunset atmosphere & world border...');
     this.atmosphere = new SunsetAtmosphere(this.scene);
     this.blobShadows = new BlobShadows(this.scene, this.atmosphere.sunDir);
     this.chunkStreamer = new ChunkStreamer(this.scene, this.physicsWorld);
+    this.worldBorder = new WorldBorder(this.scene);
 
     onStage(55, 'Streaming starting 3x3 active & horizon chunks...');
     this.player = new PlayerController(this.scene, this.physicsWorld);
@@ -81,11 +90,45 @@ export class GameEngine {
       this.npcs.tryHit(origin, fwdDir);
     };
 
+    this.npcs.onHitPlayer = (dmg) => {
+      this.player.takeDamage(dmg);
+    };
+
+    this.player.onWasted = () => {
+      this.wastedTimer = 2.2;
+      this.wantedLevel = 0;
+      this.npcs.clearCops();
+      if (this.ui.wastedOverlay) this.ui.wastedOverlay.classList.remove('hidden');
+    };
+
+    // Exact Wanted rules:
+    // - Punching NPC without killing -> NO police (handled in NPCManager)
+    // - NPC killed by punch -> 1 Star
+    // - NPC killed by car -> 2 Stars
+    // - Cop punched or killed -> 3 Stars
+    this.npcs.onKillNPC = (npc, cause) => {
+      if (npc.isCop || cause === 'cop_hit') {
+        this._setWantedLevel(3);
+      } else if (cause === 'car') {
+        this._setWantedLevel(Math.max(this.wantedLevel, 2));
+      } else if (cause === 'punch') {
+        this._setWantedLevel(Math.max(this.wantedLevel, 1));
+      }
+    };
+
     this._bindEvents();
     this.atmosphere.update(this.player.position);
     this.post.render();
 
     onStage(100, 'Ready to enter Vice Horizon.');
+  }
+
+  _setWantedLevel(level) {
+    this.wantedLevel = Math.min(3, level);
+    this.wantedTimer = 14.0;
+    if (this.wantedLevel >= 1 && this.npcs) {
+      this.npcs.spawnCopNear(this.player.position);
+    }
   }
 
   start() {
@@ -97,13 +140,30 @@ export class GameEngine {
     }
   }
 
-  toggleVehicle() {
+  toggleCamera() {
     if (!this.player || this.paused) return;
+    const mode = this.player.toggleCameraMode();
+    if (this.ui.btnCam) this.ui.btnCam.textContent = mode;
+    if (this.ui.btnDriveCam) this.ui.btnDriveCam.textContent = mode;
+  }
+
+  toggleVehicle() {
+    if (!this.player || this.paused || this.wastedTimer > 0) return;
     if (this.player.inVehicle) {
       this.player.exitVehicle();
     } else {
       const car = this.vehicles.findNearestVehicle(this.player.position);
       if (car) {
+        if (car.isPolice) {
+          // Stealing a police cruiser -> 3 Stars immediately
+          this._setWantedLevel(3);
+        } else if (car.hasTrafficDriver) {
+          // Carjacking civilian -> driver exits & fights AND cops arrive (1 Star)
+          car.hasTrafficDriver = false;
+          const cp = car.getPosition();
+          this.npcs.spawnAngryDriver(cp.x - 2.2, cp.z);
+          this._setWantedLevel(Math.max(this.wantedLevel, 1));
+        }
         car.driver = this.player;
         this.player.enterVehicle(car);
       }
@@ -130,6 +190,9 @@ export class GameEngine {
       if (e.code === 'KeyJ' || e.code === 'KeyR') {
         this.player.triggerPunch();
       }
+      if (e.code === 'KeyC') {
+        this.toggleCamera();
+      }
       if (e.code === 'KeyP') {
         this.ui.perfPanel.classList.toggle('hidden');
       }
@@ -145,24 +208,72 @@ export class GameEngine {
     const dt = Math.min(frameMs / 1000, 0.05);
 
     if (!this.paused) {
-      this.physicsWorld.step(dt);
-      this.player.update(dt, this.camera);
-      this.chunkStreamer.update(this.player.position, dt);
-      this.atmosphere.update(this.player.position);
+      if (this.wastedTimer > 0) {
+        this.wastedTimer -= dt;
+        if (this.wastedTimer <= 0) {
+          this.player.respawn();
+          if (this.ui.wastedOverlay) this.ui.wastedOverlay.classList.add('hidden');
+        }
+      } else {
+        this.physicsWorld.step(dt);
+        this.player.update(dt, this.camera);
+        this.chunkStreamer.update(this.player.position, dt);
+        this.atmosphere.update(this.player.position);
+        this.worldBorder.update(this.player.position, dt);
 
-      this.blobShadows.beginFrame();
-      this.chunkStreamer.collectPropShadows(this.blobShadows);
-      this.vehicles.update(
-        dt,
-        this.player.position,
-        this.player.keys,
-        this.player.joy,
-        this.player.touchSprint,
-        this.player.touchJump,
-        this.blobShadows
-      );
-      this.npcs.update(dt, this.player.position, this.blobShadows);
-      this.blobShadows.commit(this.player.position);
+        if (this.wantedLevel > 0) {
+          this.wantedTimer -= dt;
+          if (this.wantedTimer <= 0) {
+            this.wantedLevel = 0;
+            this.npcs.clearCops();
+          }
+        }
+
+        const boosting =
+          this.player.inVehicle &&
+          (this.player.driveInput.nitro ||
+            this.player.keys.has('ShiftLeft') ||
+            this.player.keys.has('ShiftRight')) &&
+          this.player.inVehicle.speedKmh > 25;
+        const targetFov = boosting ? 72 : 62;
+        if (Math.abs(this.camera.fov - targetFov) > 0.1) {
+          this.camera.fov = THREE.MathUtils.lerp(this.camera.fov, targetFov, Math.min(1, dt * 6));
+          this.camera.updateProjectionMatrix();
+        }
+
+        this.blobShadows.beginFrame();
+        this.chunkStreamer.collectPropShadows(this.blobShadows);
+        this.vehicles.update(
+          dt,
+          this.player.position,
+          this.player.keys,
+          this.player.driveInput,
+          this.wantedLevel,
+          this.blobShadows
+        );
+        this.npcs.update(dt, this.player.position, this.vehicles.vehicles, this.blobShadows);
+        this.blobShadows.commit(this.player.position);
+      }
+
+      if (this.minimap) {
+        const heading =
+          this.player.inVehicle && this.player.cameraMode === '1ST'
+            ? -this.player.inVehicle.yaw
+            : this.player.cameraYaw;
+        this.minimap.renderMini(
+          this.player.position,
+          heading,
+          this.vehicles.vehicles,
+          this.npcs.npcs,
+          this.wantedLevel
+        );
+        this.minimap.renderFull(
+          this.player.position,
+          heading,
+          this.vehicles.vehicles,
+          this.npcs.npcs
+        );
+      }
 
       this.dynamicRes.update(frameMs, dt);
       this._updateHUD(frameMs, dt);
@@ -187,27 +298,34 @@ export class GameEngine {
     const { cx, cz } = ChunkStreamer.worldToChunk(this.player.position.x, this.player.position.z);
     this.ui.statChunk.textContent = `${cx}, ${cz}`;
 
-    if (this.player.inVehicle) {
-      this.ui.hudMode.textContent = 'DRIVING';
+    if (this.ui.hpFill) {
+      this.ui.hpFill.style.width = `${Math.max(0, this.player.hp)}%`;
+    }
+
+    if (this.ui.wantedStars) {
+      if (this.wantedLevel > 0) {
+        this.ui.wantedStars.classList.remove('hidden');
+        this.ui.wantedStars.textContent = '\u2605'.repeat(this.wantedLevel);
+      } else {
+        this.ui.wantedStars.classList.add('hidden');
+      }
+    }
+
+    const driving = Boolean(this.player.inVehicle);
+    this.ui.footControls.classList.toggle('hidden', driving);
+    this.ui.driveControls.classList.toggle('hidden', !driving);
+
+    if (driving) {
+      this.ui.hudMode.textContent = this.player.inVehicle.type;
       this.ui.hudPrompt.classList.add('hidden');
       this.ui.speedometer.classList.remove('hidden');
       this.ui.statSpeed.textContent = `${this.player.inVehicle.speedKmh}`;
-      this.ui.btnCar.classList.remove('hidden');
-      this.ui.btnCar.textContent = 'EXIT';
-      this.ui.btnJump.textContent = 'BRAKE';
-      this.ui.btnSprint.textContent = 'NITRO';
-      this.ui.btnPunch.classList.add('hidden');
     } else {
       this.ui.hudMode.textContent = 'ON FOOT';
       this.ui.speedometer.classList.add('hidden');
-      this.ui.btnJump.textContent = 'JUMP';
-      this.ui.btnSprint.textContent = 'RUN';
-      this.ui.btnPunch.classList.remove('hidden');
-
       const nearCar = this.vehicles.findNearestVehicle(this.player.position);
       this.ui.hudPrompt.classList.toggle('hidden', !nearCar);
       this.ui.btnCar.classList.toggle('hidden', !nearCar);
-      this.ui.btnCar.textContent = 'CAR';
     }
   }
 }

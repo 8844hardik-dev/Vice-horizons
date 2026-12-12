@@ -3,22 +3,23 @@ import { WORLD_CONFIG } from './worldConfig.js';
 import { createPRNG, hash2D } from './prng.js';
 
 const PASTEL_PALETTE = [
-  '#f4a2b8', // Art-deco flamingo pink
-  '#f7d694', // Warm Miami sand
-  '#8be0d6', // Retro mint
-  '#e7c6ff', // Sunset lavender
-  '#ffd1b3', // Coral peach
-  '#d9e4ec'  // Stucco off-white
+  '#f4a2b8',
+  '#f7d694',
+  '#8be0d6',
+  '#e7c6ff',
+  '#ffd1b3',
+  '#d9e4ec'
 ];
 
 const NEON_PALETTE = ['#ff2a85', '#2ce8f5', '#ffb703', '#ff5400'];
 const NEON_SIGNS = ['VICE', 'CLUB', 'OCEAN', 'HOTEL', 'SUNSET', 'PALM'];
 
 export function getDistrict(cx, cz) {
-  if (cx >= 12) return 'OCEAN';
-  if (cx >= 9) return 'BEACH_STRIP';
+  const r = WORLD_CONFIG.ISLAND_RADIUS;
+  if (cx < -r || cx >= r || cz < -r || cz >= r) return 'OCEAN';
+  if (cx <= -r + 1 || cx >= r - 2 || cz <= -r + 1 || cz >= r - 2) return 'BEACH_STRIP';
   const distFromCenter = Math.hypot(cx, cz);
-  if (distFromCenter <= 5) return 'DOWNTOWN';
+  if (distFromCenter <= 4.5) return 'DOWNTOWN';
   if (cx % 3 === 0 || cz % 3 === 0) return 'BOULEVARD';
   return 'SUBURBS';
 }
@@ -29,10 +30,6 @@ function markShared(resource) {
   return resource;
 }
 
-/**
- * Generates deterministic 100m x 100m Vice City chunks with shared procedural
- * window grids, road markings, glowing neon signboards, and animated sunset ocean.
- */
 export class CityGenerator {
   constructor() {
     this.palmTrunkGeo = markShared(new THREE.CylinderGeometry(0.18, 0.32, 6.5, 6));
@@ -40,7 +37,6 @@ export class CityGenerator {
     this.poleGeo = markShared(new THREE.CylinderGeometry(0.08, 0.12, 5.2, 5));
     this.lampGeo = markShared(new THREE.BoxGeometry(0.45, 0.18, 0.7));
 
-    // Shared lightweight procedural textures (1x in RAM)
     this.windowTex = markShared(this._createWindowTexture());
     this.roadTexX = markShared(this._createRoadTexture(false));
     this.roadTexZ = markShared(this._createRoadTexture(true));
@@ -63,7 +59,6 @@ export class CityGenerator {
       })
     );
 
-    // Pre-built glowing neon sign materials
     this.neonSignMats = NEON_SIGNS.map((label, idx) =>
       markShared(
         new THREE.MeshBasicMaterial({
@@ -78,7 +73,6 @@ export class CityGenerator {
     canvas.width = 256;
     canvas.height = 256;
     const ctx = canvas.getContext('2d');
-
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(0, 0, 256, 256);
 
@@ -86,7 +80,6 @@ export class CityGenerator {
     const rows = 10;
     const cw = 256 / cols;
     const rh = 256 / rows;
-
     for (let r = 0; r < rows; r++) {
       for (let c = 0; c < cols; c++) {
         const lit = (r * 7 + c * 13) % 5 === 0;
@@ -107,25 +100,18 @@ export class CityGenerator {
     canvas.width = 256;
     canvas.height = 256;
     const ctx = canvas.getContext('2d');
-
     ctx.fillStyle = '#1e1b29';
     ctx.fillRect(0, 0, 256, 256);
 
     if (!vertical) {
-      // Dashed yellow center line
       ctx.fillStyle = '#f4b942';
-      for (let x = 8; x < 256; x += 48) {
-        ctx.fillRect(x, 124, 26, 8);
-      }
-      // White edge lines
+      for (let x = 8; x < 256; x += 48) ctx.fillRect(x, 124, 26, 8);
       ctx.fillStyle = 'rgba(255,255,255,0.45)';
       ctx.fillRect(0, 10, 256, 4);
       ctx.fillRect(0, 242, 256, 4);
     } else {
       ctx.fillStyle = '#f4b942';
-      for (let y = 8; y < 256; y += 48) {
-        ctx.fillRect(124, y, 8, 26);
-      }
+      for (let y = 8; y < 256; y += 48) ctx.fillRect(124, y, 8, 26);
       ctx.fillStyle = 'rgba(255,255,255,0.45)';
       ctx.fillRect(10, 0, 4, 256);
       ctx.fillRect(242, 0, 4, 256);
@@ -148,9 +134,8 @@ export class CityGenerator {
     ctx.fillStyle = '#1d6f8a';
     ctx.fillRect(0, 0, 128, 128);
     ctx.fillStyle = 'rgba(255, 165, 120, 0.22)';
-    for (let y = 0; y < 128; y += 16) {
-      ctx.fillRect((y * 3) % 40, y, 64, 4);
-    }
+    for (let y = 0; y < 128; y += 16) ctx.fillRect((y * 3) % 40, y, 64, 4);
+
     const tex = new THREE.CanvasTexture(canvas);
     tex.wrapS = THREE.RepeatWrapping;
     tex.wrapT = THREE.RepeatWrapping;
@@ -164,20 +149,16 @@ export class CityGenerator {
     canvas.width = 256;
     canvas.height = 64;
     const ctx = canvas.getContext('2d');
-
     ctx.fillStyle = '#120720';
     ctx.fillRect(0, 0, 256, 64);
-
     ctx.strokeStyle = colorHex;
     ctx.lineWidth = 5;
     ctx.strokeRect(4, 4, 248, 56);
-
     ctx.font = 'bold 34px sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillStyle = colorHex;
     ctx.fillText(text, 128, 34);
-
     const tex = new THREE.CanvasTexture(canvas);
     tex.colorSpace = THREE.SRGBColorSpace;
     return tex;
@@ -213,7 +194,6 @@ export class CityGenerator {
       return { group, buildingBoxes, propShadows, district };
     }
 
-    // Ground / Sand / Concrete base
     const groundGeo = new THREE.PlaneGeometry(size, size);
     groundGeo.rotateX(-Math.PI / 2);
     const groundColor = district === 'BEACH_STRIP' ? '#dfb98b' : '#262133';
@@ -226,7 +206,6 @@ export class CityGenerator {
     ground.receiveShadow = true;
     group.add(ground);
 
-    // Cross-roads with painted yellow centerlines & white edges
     const roadW = 14;
     const roadXGeo = new THREE.PlaneGeometry(size, roadW);
     roadXGeo.rotateX(-Math.PI / 2);
@@ -242,7 +221,6 @@ export class CityGenerator {
     roadZ.receiveShadow = true;
     group.add(roadZ);
 
-    // Sidewalk block inside road loop
     const padSize = size - roadW - 4;
     const padGeo = new THREE.BoxGeometry(padSize, 0.18, padSize);
     const padMat = new THREE.MeshStandardMaterial({
@@ -254,7 +232,6 @@ export class CityGenerator {
     pad.receiveShadow = true;
     group.add(pad);
 
-    // Buildings with shared window-grid texture + neon trims & signs
     const bCount = district === 'DOWNTOWN' ? 4 : district === 'BEACH_STRIP' ? 2 : 3;
     const slots = [
       { ox: -16, oz: -16 },
@@ -289,7 +266,6 @@ export class CityGenerator {
       bMesh.receiveShadow = true;
       group.add(bMesh);
 
-      // Rooftop neon trim
       if (rand() > 0.25) {
         const neonHex = NEON_PALETTE[Math.floor(rand() * NEON_PALETTE.length)];
         let nMat = neonMatCache.get(neonHex);
@@ -303,7 +279,6 @@ export class CityGenerator {
         group.add(trim);
       }
 
-      // Glowing Art-Deco Neon Signboard on Downtown & Beach Strip facades
       if ((district === 'DOWNTOWN' || district === 'BEACH_STRIP') && rand() > 0.35) {
         const signMat = this.neonSignMats[Math.floor(rand() * this.neonSignMats.length)];
         const signGeo = new THREE.PlaneGeometry(Math.min(w * 0.65, 11), 2.8);
@@ -322,7 +297,6 @@ export class CityGenerator {
       });
     }
 
-    // Instanced Palm Trees
     const palmCount = district === 'BEACH_STRIP' ? 8 : 5;
     const trunkMat = new THREE.MeshStandardMaterial({ color: '#5c4033', roughness: 0.9 });
     const crownMat = new THREE.MeshStandardMaterial({ color: '#2b7a4b', roughness: 0.8 });
@@ -353,7 +327,6 @@ export class CityGenerator {
     crowns.instanceMatrix.needsUpdate = true;
     group.add(trunks, crowns);
 
-    // Instanced Streetlights
     const lightCount = 4;
     const poleMat = new THREE.MeshStandardMaterial({ color: '#2f293d', metalness: 0.5, roughness: 0.5 });
     const bulbMat = new THREE.MeshBasicMaterial({ color: '#ffd996' });

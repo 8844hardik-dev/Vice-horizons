@@ -94,6 +94,78 @@ body {
   cursor: pointer;
 }
 
+/* Wasted Overlay */
+.wasted-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(30, 5, 18, 0.68);
+  backdrop-filter: blur(4px);
+}
+
+.wasted-text {
+  font-size: clamp(44px, 9vw, 72px);
+  font-weight: 900;
+  letter-spacing: 0.18em;
+  color: #ff2a55;
+  text-shadow: 0 4px 28px rgba(255, 42, 85, 0.85);
+}
+
+/* Fullscreen Interactive Map Modal */
+.map-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 35;
+  display: flex;
+  flex-direction: column;
+  background: #0d0618;
+}
+
+.map-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 16px;
+  background: rgba(18, 8, 34, 0.94);
+  border-bottom: 1px solid var(--glass-border);
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  color: var(--sunset-gold);
+}
+
+.map-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.map-actions button {
+  padding: 6px 12px;
+  border-radius: 6px;
+  border: 1px solid var(--glass-border);
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.map-actions .map-close-btn {
+  background: var(--sunset-pink);
+  border-color: var(--sunset-pink);
+}
+
+.full-map-canvas {
+  flex: 1;
+  width: 100%;
+  height: 100%;
+  display: block;
+  touch-action: none;
+}
+
 /* Loading Screen Overlay */
 .loading-overlay {
   position: fixed;
@@ -251,13 +323,28 @@ body {
   top: max(12px, env(safe-area-inset-top));
   left: max(14px, env(safe-area-inset-left));
   display: flex;
+  gap: 10px;
+  align-items: flex-start;
+}
+
+.minimap-canvas {
+  width: 96px;
+  height: 96px;
+  border-radius: 50%;
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.55);
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+.hud-meta {
+  display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 5px;
   align-items: flex-start;
 }
 
 .hud-logo {
-  font-size: 15px;
+  font-size: 14px;
   font-weight: 900;
   letter-spacing: 0.12em;
   background: linear-gradient(90deg, var(--sunset-gold), var(--sunset-pink));
@@ -265,20 +352,53 @@ body {
   -webkit-text-fill-color: transparent;
 }
 
+.hp-track {
+  width: 108px;
+  height: 7px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.15);
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+}
+
+.hp-fill {
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(90deg, #ff3e8a, #2ce8f5);
+  transition: width 0.2s ease;
+}
+
+.hud-badges {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
 .hud-pill {
   font-size: 10px;
   font-weight: 700;
-  letter-spacing: 0.14em;
-  padding: 3px 9px;
+  letter-spacing: 0.12em;
+  padding: 3px 8px;
   border-radius: 6px;
   background: var(--glass-bg);
   border: 1px solid var(--glass-border);
   color: var(--cyan-neon);
 }
 
+.wanted-stars {
+  font-size: 15px;
+  letter-spacing: 2px;
+  color: var(--sunset-gold);
+  text-shadow: 0 0 10px #ff2a55;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: rgba(25, 8, 28, 0.8);
+  border: 1px solid rgba(255, 42, 85, 0.6);
+}
+
 .hud-prompt {
-  font-size: 12px;
-  padding: 5px 10px;
+  font-size: 11px;
+  padding: 4px 9px;
   border-radius: 8px;
   background: rgba(13, 6, 24, 0.85);
   border: 1px solid rgba(255, 209, 102, 0.5);
@@ -293,8 +413,8 @@ body {
   position: absolute;
   top: max(12px, env(safe-area-inset-top));
   right: max(14px, env(safe-area-inset-right));
-  min-width: 140px;
-  padding: 8px 10px;
+  min-width: 136px;
+  padding: 7px 10px;
   border-radius: 10px;
   background: var(--glass-bg);
   border: 1px solid rgba(255, 255, 255, 0.12);
@@ -306,7 +426,7 @@ body {
   display: flex;
   justify-content: space-between;
   gap: 10px;
-  line-height: 1.5;
+  line-height: 1.48;
   color: rgba(255, 255, 255, 0.7);
 }
 
@@ -316,9 +436,9 @@ body {
 
 .hud-bottom-right {
   position: absolute;
-  top: 112px;
+  top: 108px;
   right: max(14px, env(safe-area-inset-right));
-  padding: 6px 12px;
+  padding: 5px 12px;
   border-radius: 10px;
   background: var(--glass-bg);
   border: 1px solid var(--glass-border);
@@ -327,7 +447,7 @@ body {
 }
 
 .hud-bottom-right span {
-  font-size: 24px;
+  font-size: 22px;
   font-weight: 900;
   color: var(--sunset-gold);
   line-height: 1;
@@ -340,7 +460,7 @@ body {
   color: var(--sunset-pink);
 }
 
-/* Touch Controls (Joystick + Action Buttons) */
+/* Touch Controls */
 .touch-controls {
   position: absolute;
   inset: 0;
@@ -349,10 +469,10 @@ body {
 
 .joystick-zone {
   position: absolute;
-  bottom: max(18px, env(safe-area-inset-bottom));
-  left: max(20px, env(safe-area-inset-left));
-  width: 124px;
-  height: 124px;
+  bottom: max(16px, env(safe-area-inset-bottom));
+  left: max(18px, env(safe-area-inset-left));
+  width: 120px;
+  height: 120px;
   border-radius: 50%;
   background: rgba(18, 8, 34, 0.45);
   border: 2px solid rgba(255, 140, 66, 0.45);
@@ -365,10 +485,10 @@ body {
   position: absolute;
   left: 50%;
   top: 50%;
-  width: 48px;
-  height: 48px;
-  margin-left: -24px;
-  margin-top: -24px;
+  width: 46px;
+  height: 46px;
+  margin-left: -23px;
+  margin-top: -23px;
   border-radius: 50%;
   background: radial-gradient(circle at 35% 35%, var(--sunset-gold), var(--sunset-pink));
   border: 2px solid rgba(255, 255, 255, 0.65);
@@ -378,22 +498,22 @@ body {
 
 .action-cluster {
   position: absolute;
-  bottom: max(18px, env(safe-area-inset-bottom));
-  right: max(20px, env(safe-area-inset-right));
+  bottom: max(16px, env(safe-area-inset-bottom));
+  right: max(18px, env(safe-area-inset-right));
   display: grid;
-  grid-template-columns: repeat(2, 64px);
-  gap: 10px;
+  grid-template-columns: repeat(3, 58px);
+  gap: 8px;
   pointer-events: auto;
 }
 
 .action-btn {
-  width: 64px;
-  height: 64px;
+  width: 58px;
+  height: 58px;
   border-radius: 50%;
   border: 2px solid rgba(255, 255, 255, 0.32);
   background: rgba(18, 8, 34, 0.68);
   color: #fff;
-  font-size: 11px;
+  font-size: 10px;
   font-weight: 800;
   letter-spacing: 0.06em;
   display: flex;
@@ -421,6 +541,11 @@ body {
   color: var(--cyan-neon);
 }
 
+.btn-cam {
+  background: rgba(255, 255, 255, 0.14);
+  border-color: rgba(255, 255, 255, 0.45);
+}
+
 .btn-jump {
   background: rgba(255, 209, 102, 0.22);
   border-color: rgba(255, 209, 102, 0.55);
@@ -429,4 +554,93 @@ body {
 .btn-sprint {
   background: rgba(199, 125, 255, 0.24);
   border-color: rgba(199, 125, 255, 0.55);
+}
+
+/* Dedicated Driving Controls: Left = Pedals (BRK, GAS, NOS) | Right = Steering (L, R) */
+.drive-left {
+  position: absolute;
+  bottom: max(18px, env(safe-area-inset-bottom));
+  left: max(18px, env(safe-area-inset-left));
+  display: flex;
+  gap: 10px;
+  align-items: flex-end;
+  pointer-events: auto;
+}
+
+.drive-btn {
+  width: 64px;
+  height: 82px;
+  border-radius: 14px;
+  border: 2px solid rgba(255, 255, 255, 0.35);
+  background: rgba(18, 8, 34, 0.75);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  touch-action: none;
+  cursor: pointer;
+}
+
+.drive-btn:active,
+.drive-btn.active {
+  transform: scale(0.95);
+  box-shadow: 0 0 18px rgba(255, 209, 102, 0.5);
+}
+
+.btn-brake {
+  height: 70px;
+  border-color: #ff2a55;
+  background: rgba(255, 42, 85, 0.28);
+}
+
+.btn-accel {
+  height: 90px;
+  border-color: var(--cyan-neon);
+  background: rgba(44, 232, 245, 0.24);
+}
+
+.btn-nitro {
+  height: 70px;
+  border-color: var(--sunset-gold);
+  background: rgba(255, 140, 66, 0.3);
+}
+
+.drive-right {
+  position: absolute;
+  bottom: max(18px, env(safe-area-inset-bottom));
+  right: max(18px, env(safe-area-inset-right));
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 10px;
+  pointer-events: auto;
+}
+
+.drive-top-btns {
+  display: flex;
+  gap: 8px;
+}
+
+.steer-row {
+  display: flex;
+  gap: 12px;
+}
+
+.steer-btn {
+  width: 72px;
+  height: 68px;
+  border-radius: 16px;
+  border: 2px solid rgba(255, 209, 102, 0.6);
+  background: rgba(18, 8, 34, 0.76);
+  color: var(--sunset-gold);
+  font-size: 24px;
+  font-weight: 900;
+  touch-action: none;
+  cursor: pointer;
+}
+
+.steer-btn:active,
+.steer-btn.active {
+  transform: scale(0.94);
+  background: rgba(255, 209, 102, 0.25);
 }

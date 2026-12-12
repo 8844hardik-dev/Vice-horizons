@@ -6,44 +6,41 @@ export class PhysicsWorld {
     this.world = null;
     // Map<chunkKey, RAPIER.RigidBody[]>
     this.chunkBodies = new Map();
+    this.globalGroundBody = null;
   }
 
   async init() {
     await RAPIER.init();
     this.RAPIER = RAPIER;
     this.world = new RAPIER.World({ x: 0.0, y: -22.0, z: 0.0 });
+
+    // Single seamless 4.4km x 4.4km ground slab so vehicles NEVER snag on chunk seams at crossroads
+    const groundDesc = this.RAPIER.RigidBodyDesc.fixed().setTranslation(0, -0.5, 0);
+    this.globalGroundBody = this.world.createRigidBody(groundDesc);
+    const groundCol = this.RAPIER.ColliderDesc.cuboid(2200, 0.5, 2200)
+      .setFriction(0.02)
+      .setRestitution(0.0);
+    this.world.createCollider(groundCol, this.globalGroundBody);
   }
 
   step(dt) {
     if (!this.world) return;
-    // Cap timestep for stability on frame hiccups
     this.world.timestep = Math.min(dt, 1 / 30);
     this.world.step();
   }
 
   /**
-   * Adds static ground + building colliders for an active chunk.
+   * Adds static building colliders for an active chunk (ground is seamless global slab).
    */
-  addChunkColliders(chunkKey, worldX, worldZ, chunkSize, buildingBoxes) {
+  addChunkColliders(chunkKey, _worldX, _worldZ, _chunkSize, buildingBoxes) {
     if (!this.world || this.chunkBodies.has(chunkKey)) return;
     const bodies = [];
-    const half = chunkSize * 0.5;
 
-    // Ground slab collider
-    const groundDesc = this.RAPIER.RigidBodyDesc.fixed().setTranslation(worldX, -0.5, worldZ);
-    const groundBody = this.world.createRigidBody(groundDesc);
-    const groundCol = this.RAPIER.ColliderDesc.cuboid(half, 0.5, half)
-      .setFriction(0.9)
-      .setRestitution(0.0);
-    this.world.createCollider(groundCol, groundBody);
-    bodies.push(groundBody);
-
-    // Building AABB colliders
     for (const b of buildingBoxes) {
       const rbDesc = this.RAPIER.RigidBodyDesc.fixed().setTranslation(b.x, b.h * 0.5, b.z);
       const rb = this.world.createRigidBody(rbDesc);
       const col = this.RAPIER.ColliderDesc.cuboid(b.w * 0.5, b.h * 0.5, b.d * 0.5)
-        .setFriction(0.6)
+        .setFriction(0.2)
         .setRestitution(0.05);
       this.world.createCollider(col, rb);
       bodies.push(rb);
@@ -52,9 +49,6 @@ export class PhysicsWorld {
     this.chunkBodies.set(chunkKey, bodies);
   }
 
-  /**
-   * Removes all Rapier rigid bodies and colliders associated with an unloaded chunk.
-   */
   removeChunkColliders(chunkKey) {
     const bodies = this.chunkBodies.get(chunkKey);
     if (!bodies || !this.world) return;
@@ -72,25 +66,25 @@ export class PhysicsWorld {
     const body = this.world.createRigidBody(rbDesc);
     const colDesc = this.RAPIER.ColliderDesc.capsule(halfHeight, radius)
       .setMass(mass)
-      .setFriction(0.2)
+      .setFriction(0.05)
       .setRestitution(0.0);
     const collider = this.world.createCollider(colDesc, body);
     return { body, collider };
   }
 
-  createVehicleBody(x, y, z, halfW = 1.05, halfH = 0.55, halfL = 2.25) {
+  createVehicleBody(x, y, z, halfW = 1.0, halfH = 0.52, halfL = 2.15) {
     const rbDesc = this.RAPIER.RigidBodyDesc.dynamic()
       .setTranslation(x, y, z)
-      .setLinearDamping(0.45)
-      .setAngularDamping(2.8);
+      .setLinearDamping(0.35)
+      .setAngularDamping(2.4);
     const body = this.world.createRigidBody(rbDesc);
-    // Keep pitch/roll upright via rotation lock on X/Z axes
     body.setEnabledRotations(false, true, false, true);
 
+    // Zero ground friction so arcade velocity controller glides smoothly across all roads
     const colDesc = this.RAPIER.ColliderDesc.cuboid(halfW, halfH, halfL)
       .setMass(1200)
-      .setFriction(0.15)
-      .setRestitution(0.1);
+      .setFriction(0.0)
+      .setRestitution(0.12);
     const collider = this.world.createCollider(colDesc, body);
     return { body, collider };
   }

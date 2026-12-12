@@ -11,16 +11,38 @@ const hud = document.getElementById('hud');
 const rotateOverlay = document.getElementById('rotate-overlay');
 const rotateBypassBtn = document.getElementById('rotate-bypass-btn');
 
+const minimapCanvas = document.getElementById('minimap-canvas');
+const mapModal = document.getElementById('map-modal');
+const fullMapCanvas = document.getElementById('full-map-canvas');
+const mapZoomIn = document.getElementById('map-zoom-in');
+const mapZoomOut = document.getElementById('map-zoom-out');
+const mapCenter = document.getElementById('map-center');
+const mapClose = document.getElementById('map-close');
+
 const joystickZone = document.getElementById('joystick-zone');
 const joystickKnob = document.getElementById('joystick-knob');
 const btnPunch = document.getElementById('btn-punch');
 const btnJump = document.getElementById('btn-jump');
 const btnSprint = document.getElementById('btn-sprint');
 const btnCar = document.getElementById('btn-car');
+const btnCam = document.getElementById('btn-cam');
+
+const btnBrake = document.getElementById('btn-brake');
+const btnAccel = document.getElementById('btn-accel');
+const btnNitro = document.getElementById('btn-nitro');
+const btnSteerLeft = document.getElementById('btn-steer-left');
+const btnSteerRight = document.getElementById('btn-steer-right');
+const btnExitCar = document.getElementById('btn-exit-car');
+const btnDriveCam = document.getElementById('btn-drive-cam');
 
 const ui = {
+  minimapCanvas,
+  fullMapCanvas,
+  wastedOverlay: document.getElementById('wasted-overlay'),
+  hpFill: document.getElementById('hp-fill'),
   hudMode: document.getElementById('hud-mode'),
   hudPrompt: document.getElementById('hud-prompt'),
+  wantedStars: document.getElementById('wanted-stars'),
   perfPanel: document.getElementById('perf-panel'),
   statFps: document.getElementById('stat-fps'),
   statRes: document.getElementById('stat-res'),
@@ -29,10 +51,11 @@ const ui = {
   statCalls: document.getElementById('stat-calls'),
   speedometer: document.getElementById('speedometer'),
   statSpeed: document.getElementById('stat-speed'),
+  footControls: document.getElementById('foot-controls'),
+  driveControls: document.getElementById('drive-controls'),
   btnCar,
-  btnJump,
-  btnSprint,
-  btnPunch
+  btnCam,
+  btnDriveCam
 };
 
 function requestFullscreenAndLandscape() {
@@ -49,7 +72,7 @@ function requestFullscreenAndLandscape() {
         }).catch(() => {});
       }
     } catch {
-      // Ignore if browser blocks fullscreen
+      // Ignore if blocked
     }
   } else if (screen.orientation && screen.orientation.lock) {
     screen.orientation.lock('landscape').catch(() => {});
@@ -68,7 +91,13 @@ rotateBypassBtn.addEventListener('click', () => {
   rotateOverlay.classList.add('hidden');
   requestFullscreenAndLandscape();
 });
-window.addEventListener('resize', checkOrientation);
+window.addEventListener('resize', () => {
+  checkOrientation();
+  if (engine.minimap && engine.minimap.isExpanded) {
+    fullMapCanvas.width = fullMapCanvas.clientWidth;
+    fullMapCanvas.height = fullMapCanvas.clientHeight;
+  }
+});
 window.addEventListener('orientationchange', checkOrientation);
 checkOrientation();
 
@@ -89,9 +118,7 @@ engine
   });
 
 enterBtn.addEventListener('click', () => {
-  // Call synchronously inside user gesture so mobile/desktop browsers grant fullscreen immediately
   requestFullscreenAndLandscape();
-
   loadingOverlay.classList.add('fade-out');
   hud.classList.remove('hidden');
   engine.start();
@@ -100,7 +127,85 @@ enterBtn.addEventListener('click', () => {
   }, 460);
 });
 
-// Virtual Analog Joystick
+// Fullscreen Interactive Map (Tap Minimap or Press M)
+function toggleFullMap(forceState) {
+  if (!engine.minimap || engine.paused) return;
+  const next = typeof forceState === 'boolean' ? forceState : !engine.minimap.isExpanded;
+  engine.minimap.isExpanded = next;
+  mapModal.classList.toggle('hidden', !next);
+  if (next) {
+    fullMapCanvas.width = fullMapCanvas.clientWidth || window.innerWidth;
+    fullMapCanvas.height = fullMapCanvas.clientHeight || window.innerHeight - 48;
+    engine.minimap.resetPan(engine.player.position);
+  }
+}
+
+minimapCanvas.addEventListener('click', () => toggleFullMap(true));
+minimapCanvas.addEventListener('touchstart', (e) => {
+  e.preventDefault();
+  toggleFullMap(true);
+}, { passive: false });
+mapClose.addEventListener('click', () => toggleFullMap(false));
+mapZoomIn.addEventListener('click', () => engine.minimap?.zoomBy(1.35));
+mapZoomOut.addEventListener('click', () => engine.minimap?.zoomBy(0.74));
+mapCenter.addEventListener('click', () => engine.minimap?.resetPan(engine.player.position));
+
+window.addEventListener('keydown', (e) => {
+  if (e.code === 'KeyM') toggleFullMap();
+});
+
+// Pan & Wheel Zoom on Fullscreen Map
+let mapDrag = false;
+let mapLast = { x: 0, y: 0 };
+fullMapCanvas.addEventListener('mousedown', (e) => {
+  mapDrag = true;
+  mapLast = { x: e.clientX, y: e.clientY };
+});
+window.addEventListener('mousemove', (e) => {
+  if (!mapDrag || !engine.minimap?.isExpanded) return;
+  const dx = e.clientX - mapLast.x;
+  const dy = e.clientY - mapLast.y;
+  mapLast = { x: e.clientX, y: e.clientY };
+  engine.minimap.panX -= dx / engine.minimap.fullZoom;
+  engine.minimap.panZ -= dy / engine.minimap.fullZoom;
+});
+window.addEventListener('mouseup', () => {
+  mapDrag = false;
+});
+fullMapCanvas.addEventListener(
+  'wheel',
+  (e) => {
+    e.preventDefault();
+    engine.minimap?.zoomBy(e.deltaY < 0 ? 1.15 : 0.87);
+  },
+  { passive: false }
+);
+
+let mapTouchLast = null;
+fullMapCanvas.addEventListener(
+  'touchstart',
+  (e) => {
+    if (e.touches.length === 1) {
+      mapTouchLast = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+    }
+  },
+  { passive: true }
+);
+fullMapCanvas.addEventListener(
+  'touchmove',
+  (e) => {
+    if (e.touches.length === 1 && mapTouchLast && engine.minimap?.isExpanded) {
+      const dx = e.touches[0].clientX - mapTouchLast.x;
+      const dy = e.touches[0].clientY - mapTouchLast.y;
+      mapTouchLast = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+      engine.minimap.panX -= dx / engine.minimap.fullZoom;
+      engine.minimap.panZ -= dy / engine.minimap.fullZoom;
+    }
+  },
+  { passive: true }
+);
+
+// Virtual Analog Joystick (On Foot)
 let joyTouchId = null;
 const maxRadius = 42;
 
@@ -142,20 +247,16 @@ joystickZone.addEventListener(
   },
   { passive: false }
 );
-
 joystickZone.addEventListener(
   'touchmove',
   (e) => {
     e.preventDefault();
     for (const t of e.changedTouches) {
-      if (t.identifier === joyTouchId) {
-        updateJoystick(t.clientX, t.clientY);
-      }
+      if (t.identifier === joyTouchId) updateJoystick(t.clientX, t.clientY);
     }
   },
   { passive: false }
 );
-
 joystickZone.addEventListener('touchend', (e) => {
   for (const t of e.changedTouches) {
     if (t.identifier === joyTouchId) resetJoystick();
@@ -163,7 +264,6 @@ joystickZone.addEventListener('touchend', (e) => {
 });
 joystickZone.addEventListener('touchcancel', resetJoystick);
 
-// Mouse fallback for testing joystick on desktop
 let mouseJoy = false;
 joystickZone.addEventListener('mousedown', (e) => {
   mouseJoy = true;
@@ -179,7 +279,6 @@ window.addEventListener('mouseup', () => {
   }
 });
 
-// Action Buttons
 function bindHoldButton(el, onDown, onUp) {
   el.addEventListener(
     'touchstart',
@@ -211,36 +310,51 @@ function bindHoldButton(el, onDown, onUp) {
   });
 }
 
-bindHoldButton(
-  btnPunch,
-  () => engine.player && engine.player.triggerPunch(),
-  () => {}
-);
+// On-foot buttons
+bindHoldButton(btnPunch, () => engine.player?.triggerPunch(), () => {});
 bindHoldButton(
   btnJump,
-  () => {
-    if (engine.player) engine.player.touchJump = true;
-  },
-  () => {
-    if (engine.player) engine.player.touchJump = false;
-  }
+  () => { if (engine.player) engine.player.touchJump = true; },
+  () => { if (engine.player) engine.player.touchJump = false; }
 );
 bindHoldButton(
   btnSprint,
-  () => {
-    if (engine.player) engine.player.touchSprint = true;
-  },
-  () => {
-    if (engine.player) engine.player.touchSprint = false;
-  }
+  () => { if (engine.player) engine.player.touchSprint = true; },
+  () => { if (engine.player) engine.player.touchSprint = false; }
 );
 
-btnCar.addEventListener(
-  'touchstart',
-  (e) => {
-    e.preventDefault();
-    engine.toggleVehicle();
-  },
-  { passive: false }
+// Driving buttons: Left = Brake, Accel, Nitro | Right = Steer Left, Steer Right
+bindHoldButton(
+  btnBrake,
+  () => { if (engine.player) engine.player.driveInput.brake = true; },
+  () => { if (engine.player) engine.player.driveInput.brake = false; }
 );
-btnCar.addEventListener('click', () => engine.toggleVehicle());
+bindHoldButton(
+  btnAccel,
+  () => { if (engine.player) engine.player.driveInput.accel = true; },
+  () => { if (engine.player) engine.player.driveInput.accel = false; }
+);
+bindHoldButton(
+  btnNitro,
+  () => { if (engine.player) engine.player.driveInput.nitro = true; },
+  () => { if (engine.player) engine.player.driveInput.nitro = false; }
+);
+bindHoldButton(
+  btnSteerLeft,
+  () => { if (engine.player) engine.player.driveInput.left = true; },
+  () => { if (engine.player) engine.player.driveInput.left = false; }
+);
+bindHoldButton(
+  btnSteerRight,
+  () => { if (engine.player) engine.player.driveInput.right = true; },
+  () => { if (engine.player) engine.player.driveInput.right = false; }
+);
+
+const bindTap = (el, fn) => {
+  el.addEventListener('touchstart', (e) => { e.preventDefault(); fn(); }, { passive: false });
+  el.addEventListener('click', fn);
+};
+bindTap(btnCar, () => engine.toggleVehicle());
+bindTap(btnExitCar, () => engine.toggleVehicle());
+bindTap(btnCam, () => engine.toggleCamera());
+bindTap(btnDriveCam, () => engine.toggleCamera());

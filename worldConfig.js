@@ -1,13 +1,16 @@
 export const WORLD_CONFIG = {
-  // Deterministic 4 km x 4 km open world (40 x 40 chunks of 100m x 100m)
+  // Deterministic 4 km x 4 km world (40 x 40 chunks of 100m x 100m)
+  // City island sits in [-11, 10] (~2.2 km x 2.2 km), surrounded by Ocean on all 4 sides
   CHUNK_SIZE: 100,
-  WORLD_GRID_RADIUS: 20, // cx, cz in [-20, 19] => 4000m x 4000m
+  WORLD_GRID_RADIUS: 20,
+  ISLAND_RADIUS: 11,
+  BORDER_LIMIT: 1450, // World border wall distance from center
   WORLD_SEED: 19860515,
 
   // Streaming rings
   ACTIVE_RING_RADIUS: 1, // 3x3 active chunks around player
-  HORIZON_RING_RADIUS: 5, // 11x11 distant horizon ring (550m radius)
-  MAX_CHUNKS_PER_FRAME: 2, // Spread chunk builds across frames to prevent hitches
+  HORIZON_RING_RADIUS: 5, // 11x11 distant horizon ring
+  MAX_CHUNKS_PER_FRAME: 2,
 
   // Memory & performance budget (4GB RAM / iGPU friendly)
   MAX_PIXEL_RATIO: 1.5,
@@ -28,6 +31,6 @@ export const WORLD_CONFIG = {
   FOG_DENSITY: 0.0024,
 
   // Entity pools
-  MAX_VEHICLES: 8,
+  MAX_VEHICLES: 9,
   MAX_NPCS: 16
 };

@@ -1,30 +1,25 @@
 # VICE HORIZON
 
-A browser-based Vice City sunset-inspired open-world game built with **Three.js**, **Rapier3D WASM**, and **Vite**, engineered for low-memory devices (4GB RAM / integrated graphics) and ready for static deployment on **Render** via **GitHub**.
+A browser-based Vice City sunset-inspired open-world game built with **Three.js**, **Rapier3D WASM**, and **Vite**, engineered for low-memory devices (4GB RAM / integrated graphics) and deployed as a Static Site on **Render** via **GitHub**.
 
-## Architecture
-- **Deterministic 4km × 4km World (`src/world/`)**: 100m × 100m chunks generated from a fixed seed (`19860515`) with Downtown, Boulevard, Suburbs, Beach Strip, and Ocean districts.
-- **Chunk Streaming (`ChunkStreamer.js`)**: Active 3×3 chunk ring with full geometry, instanced palms/streetlights, and Rapier colliders; outer Distant Horizons ring rendered as lightweight fog-blended silhouettes. Unloaded chunks strictly dispose geometries, materials, textures, and Rapier rigid bodies.
-- **Hybrid Shadows (`SunsetAtmosphere.js`, `BlobShadows.js`)**: Tight `512×512` real-time directional shadow map following only the player, paired with a single-draw-call `InstancedMesh` of sun-opposite flat ground blob shadows for nearby cars, NPCs, and props.
-- **Auto Dynamic Resolution (`DynamicResolution.js`)**: Targets 16.6ms frame time and scales internal render resolution between `55%` and `100%` automatically.
-- **Post-Processing (`PostProcessing.js`)**: `ACESFilmicToneMapping` + subtle `UnrealBloomPass` for neon trims, headlights, and sunset highlights.
+## File Map (Flat Repository Structure)
+- `index.html` & `style.css` — Staged loading screen, portrait-to-landscape prompt, Wasted overlay, HUD (HP bar, Wanted Stars, Minimap, Speedometer), Fullscreen Interactive Map modal, On-Foot joystick/buttons, and Driving controls (Left: `BRK`/`GAS`/`NOS`, Right: `◀`/`▶` steering).
+- `main.js` — DOM bindings, fullscreen + landscape lock, virtual joystick, driving pedals/steering, and interactive map pan/zoom handlers.
+- `GameEngine.js` — Main game loop, Rapier + Three.js orchestration, Wanted Level & Police rules, Nitro FOV, and HUD updates.
+- `worldConfig.js` — Deterministic 4km × 4km world constants, island radius, world border limit, memory/FPS scaling thresholds, and shadow/entity limits.
+- `prng.js` & `dispose.js` — Deterministic Mulberry32 PRNG/hash and strict Three.js geometry/material/texture disposal (preserving `userData.shared` assets).
+- `PhysicsWorld.js` — Rapier3D WASM wrapper with a single seamless global ground slab (preventing crossroad snags), building colliders, player capsule, and vehicle bodies.
+- `CityGenerator.js` — Procedural 100m × 100m Vice City island districts (`DOWNTOWN`, `BOULEVARD`, `SUBURBS`, `BEACH_STRIP`, and 4-sided `OCEAN`), shared window-grid textures, road markings, glowing neon signs, and instanced palms/streetlights.
+- `ChunkStreamer.js` — Minecraft + Distant Horizons streaming: 3×3 active ring with full geometry/physics + outer horizon silhouette ring.
+- `WorldBorder.js` — Minecraft-style proximity-fading neon diagonal-stripe world border around the ocean perimeter.
+- `SunsetAtmosphere.js`, `BlobShadows.js`, `PostProcessing.js`, `DynamicResolution.js` — Sunset sky dome, fog, player-only tight shadow map + instanced ground blob shadows, ACESFilmic + UnrealBloomPass, and auto resolution scaling targeting 16.6ms.
+- `HumanRig.js` — Shared sculpted low-poly articulated human rig (neck, torso, pelvis, upper/lower arms, thighs/knees/shins/shoes) and walk/sprint animations.
+- `PlayerController.js` — Player movement, 1st/3rd person camera toggle, melee punch, HP (`100`), and world border clamping.
+- `NPCManager.js` — Sidewalk-only NPC spawning, 5+ punch KO rule, counter-punching (`20` dmg), carjack driver retaliation, and Police officer spawns.
+- `VehicleModels.js` & `VehicleManager.js` — 3 sculpted car types (`CHEETAH` GT, `STINGER` Convertible, `POLICE` Cruiser), spinning/turning wheels, brake lights, and Police pursuit AI.
+- `Minimap.js` — Real GTA-style 2D radar + Fullscreen Zoom/Pan island map.
+- `package.json`, `vite.config.js`, `render.yaml`, `.gitignore` — Vite build & Render Static Site deployment config.
 
-## Local Development
-```bash
-npm install
-npm run dev
-```
-
-## Build & Deploy to Render (Static Site)
-1. Push this folder to a new GitHub repository:
-   ```bash
-   git init
-   git add .
-   git commit -m "Initial Vice Horizon commit"
-   git branch -M main
-   git remote add origin https://github.com/<YOUR_USER>/vice-horizon.git
-   git push -u origin main
-   ```
-2. On **Render**, create a **Static Site** connected to your repo (or use `render.yaml` Blueprint):
-   - **Build Command**: `npm install && npm run build`
-   - **Publish Directory**: `dist`
+## Build & Deploy to Render
+- **Build Command**: `npm install && npm run build`
+- **Publish Directory**: `dist`

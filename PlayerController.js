@@ -1,12 +1,22 @@
 import * as THREE from 'three';
+import { WORLD_CONFIG } from './worldConfig.js';
+import { createHumanRig, animateHumanWalk } from './HumanRig.js';
 
 export class PlayerController {
   constructor(scene, physicsWorld) {
     this.scene = scene;
     this.physicsWorld = physicsWorld;
 
-    this.parts = {};
-    this.mesh = this._createPlayerMesh();
+    const rigObj = createHumanRig({
+      shirtColor: '#1ec8c8',
+      pantsColor: '#e6d7b9',
+      skinColor: '#e0a988',
+      hairColor: '#2b1d16',
+      hasShades: true,
+      castShadow: true
+    });
+    this.mesh = rigObj.root;
+    this.parts = rigObj.parts;
     scene.add(this.mesh);
 
     const startX = -43;
@@ -15,25 +25,32 @@ export class PlayerController {
     this.body = body;
     this.position = new THREE.Vector3(startX, 1.5, startZ);
 
+    this.hp = 100;
+    this.maxHp = 100;
+    this.onWasted = null;
+
     this.yaw = 0;
     this.cameraYaw = 0;
-    this.cameraPitch = 0.34;
-    this.cameraDist = 7.2;
+    this.cameraPitch = 0.28;
+    this.cameraDist = 7.0;
+    this.cameraMode = '3RD';
 
     this.inVehicle = null;
     this.keys = new Set();
 
-    // Virtual joystick & touch buttons state
+    // Foot touch controls
     this.joy = { x: 0, y: 0 };
     this.touchSprint = false;
     this.touchJump = false;
 
-    // Animation state
+    // Dedicated Driving touch controls (Left: accel/brake/nitro | Right: steer L/R)
+    this.driveInput = { accel: false, brake: false, nitro: false, left: false, right: false };
+
     this.walkPhase = 0;
     this.punchTimer = 0;
     this.punchCooldown = 0;
     this._punchHitPending = false;
-    this.onPunchHit = null; // callback(origin, forwardDir)
+    this.onPunchHit = null;
 
     this._jumpCooldown = 0;
     this._isDragging = false;
@@ -42,77 +59,25 @@ export class PlayerController {
     this._lastTouch = { x: 0, y: 0 };
   }
 
-  _createPlayerMesh() {
-    const root = new THREE.Group();
-    const rig = new THREE.Group();
-    root.add(rig);
-    this.parts.rig = rig;
+  takeDamage(amount) {
+    if (this.inVehicle) return;
+    this.hp = Math.max(0, this.hp - amount);
+    if (this.hp <= 0 && this.onWasted) {
+      this.onWasted();
+    }
+  }
 
-    const cast = (m) => {
-      m.castShadow = true; // Player ONLY casts real-time directional shadow
-      return m;
-    };
+  respawn() {
+    this.hp = this.maxHp;
+    if (this.inVehicle) this.exitVehicle();
+    this.body.setTranslation({ x: -43, y: 1.5, z: -43 }, true);
+    this.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
+  }
 
-    const skinMat = new THREE.MeshStandardMaterial({ color: '#e0a988', roughness: 0.75 });
-    const shirtMat = new THREE.MeshStandardMaterial({ color: '#1ec8c8', roughness: 0.7 });
-    const pantsMat = new THREE.MeshStandardMaterial({ color: '#e6d7b9', roughness: 0.85 });
-
-    // Torso
-    const torso = cast(new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.66, 0.32), shirtMat));
-    torso.position.y = 1.12;
-    rig.add(torso);
-    this.parts.torso = torso;
-
-    // Head + Sunglasses
-    const head = cast(new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.34, 0.34), skinMat));
-    head.position.y = 1.66;
-    rig.add(head);
-    this.parts.head = head;
-
-    const shades = new THREE.Mesh(
-      new THREE.BoxGeometry(0.32, 0.09, 0.08),
-      new THREE.MeshStandardMaterial({ color: '#111118', metalness: 0.8, roughness: 0.2 })
-    );
-    shades.position.set(0, 1.69, 0.16);
-    rig.add(shades);
-
-    // Articulated Arms (pivoting at shoulders)
-    const armGeo = new THREE.BoxGeometry(0.18, 0.58, 0.18);
-    const leftArmPivot = new THREE.Group();
-    leftArmPivot.position.set(-0.36, 1.4, 0);
-    const leftArm = cast(new THREE.Mesh(armGeo, skinMat));
-    leftArm.position.y = -0.26;
-    leftArmPivot.add(leftArm);
-    rig.add(leftArmPivot);
-    this.parts.leftArm = leftArmPivot;
-
-    const rightArmPivot = new THREE.Group();
-    rightArmPivot.position.set(0.36, 1.4, 0);
-    const rightArm = cast(new THREE.Mesh(armGeo, skinMat));
-    rightArm.position.y = -0.26;
-    rightArmPivot.add(rightArm);
-    rig.add(rightArmPivot);
-    this.parts.rightArm = rightArmPivot;
-
-    // Articulated Legs (pivoting at hips)
-    const legGeo = new THREE.BoxGeometry(0.21, 0.78, 0.24);
-    const leftLegPivot = new THREE.Group();
-    leftLegPivot.position.set(-0.14, 0.78, 0);
-    const leftLeg = cast(new THREE.Mesh(legGeo, pantsMat));
-    leftLeg.position.y = -0.39;
-    leftLegPivot.add(leftLeg);
-    rig.add(leftLegPivot);
-    this.parts.leftLeg = leftLegPivot;
-
-    const rightLegPivot = new THREE.Group();
-    rightLegPivot.position.set(0.14, 0.78, 0);
-    const rightLeg = cast(new THREE.Mesh(legGeo, pantsMat));
-    rightLeg.position.y = -0.39;
-    rightLegPivot.add(rightLeg);
-    rig.add(rightLegPivot);
-    this.parts.rightLeg = rightLegPivot;
-
-    return root;
+  toggleCameraMode() {
+    this.cameraMode = this.cameraMode === '3RD' ? '1ST' : '3RD';
+    this.parts.headGroup.visible = this.cameraMode === '3RD';
+    return this.cameraMode;
   }
 
   triggerPunch() {
@@ -130,7 +95,6 @@ export class PlayerController {
       this.keys.delete(e.code);
     });
 
-    // Mouse camera drag & left-click punch
     domElement.addEventListener('mousedown', (e) => {
       if (e.button === 0) {
         this._isDragging = true;
@@ -144,18 +108,17 @@ export class PlayerController {
     window.addEventListener('mousemove', (e) => {
       if (document.pointerLockElement === domElement) {
         this.cameraYaw -= e.movementX * 0.0025;
-        this.cameraPitch = THREE.MathUtils.clamp(this.cameraPitch + e.movementY * 0.002, 0.12, 1.1);
+        this.cameraPitch = THREE.MathUtils.clamp(this.cameraPitch + e.movementY * 0.002, -0.35, 1.1);
       } else if (this._isDragging) {
         const dx = e.clientX - this._lastMouse.x;
         const dy = e.clientY - this._lastMouse.y;
         this._lastMouse.x = e.clientX;
         this._lastMouse.y = e.clientY;
         this.cameraYaw -= dx * 0.005;
-        this.cameraPitch = THREE.MathUtils.clamp(this.cameraPitch + dy * 0.004, 0.12, 1.1);
+        this.cameraPitch = THREE.MathUtils.clamp(this.cameraPitch + dy * 0.004, -0.35, 1.1);
       }
     });
 
-    // Touch camera orbit on canvas
     domElement.addEventListener(
       'touchstart',
       (e) => {
@@ -178,7 +141,7 @@ export class PlayerController {
             this._lastTouch.x = t.clientX;
             this._lastTouch.y = t.clientY;
             this.cameraYaw -= dx * 0.006;
-            this.cameraPitch = THREE.MathUtils.clamp(this.cameraPitch + dy * 0.005, 0.12, 1.1);
+            this.cameraPitch = THREE.MathUtils.clamp(this.cameraPitch + dy * 0.005, -0.35, 1.1);
           }
         }
       },
@@ -221,7 +184,7 @@ export class PlayerController {
     if (this.inVehicle) {
       const vPos = this.inVehicle.getPosition();
       this.position.copy(vPos);
-      this._updateChaseCamera(camera, vPos, 9.2, 2.8);
+      this._updateVehicleCamera(camera, this.inVehicle);
       return;
     }
 
@@ -271,48 +234,33 @@ export class PlayerController {
 
     this.body.setLinvel({ x: vx, y: vy, z: vz }, true);
 
-    this.position.set(pos.x, pos.y - 0.9, pos.z);
+    // Enforce World Border clamp
+    const lim = WORLD_CONFIG.BORDER_LIMIT - 2;
+    if (Math.abs(pos.x) > lim || Math.abs(pos.z) > lim) {
+      this.body.setTranslation(
+        {
+          x: THREE.MathUtils.clamp(pos.x, -lim, lim),
+          y: pos.y,
+          z: THREE.MathUtils.clamp(pos.z, -lim, lim)
+        },
+        true
+      );
+    }
+
+    const synced = this.body.translation();
+    this.position.set(synced.x, synced.y - 0.9, synced.z);
     this.mesh.position.copy(this.position);
     this.mesh.rotation.y = this.yaw;
 
-    this._animateCharacter(dt, Math.hypot(vx, vz), sprinting);
-    this._updateChaseCamera(camera, this.position, this.cameraDist, 1.8);
-  }
+    animateHumanWalk(this.parts, dt, Math.hypot(vx, vz), sprinting, this);
 
-  _animateCharacter(dt, horizSpeed, sprinting) {
-    const { leftLeg, rightLeg, leftArm, rightArm, torso, rig } = this.parts;
-
-    if (horizSpeed > 0.35) {
-      const freq = sprinting ? 13.5 : 9.5;
-      this.walkPhase += dt * freq;
-      const amp = sprinting ? 0.78 : 0.54;
-      const s = Math.sin(this.walkPhase);
-
-      leftLeg.rotation.x = s * amp;
-      rightLeg.rotation.x = -s * amp;
-      leftArm.rotation.x = -s * amp * 0.85;
-      if (this.punchTimer <= 0) {
-        rightArm.rotation.x = s * amp * 0.85;
-      }
-      rig.position.y = Math.abs(Math.cos(this.walkPhase)) * 0.06;
-    } else {
-      const damp = Math.min(1, dt * 12);
-      leftLeg.rotation.x = THREE.MathUtils.lerp(leftLeg.rotation.x, 0, damp);
-      rightLeg.rotation.x = THREE.MathUtils.lerp(rightLeg.rotation.x, 0, damp);
-      leftArm.rotation.x = THREE.MathUtils.lerp(leftArm.rotation.x, 0, damp);
-      if (this.punchTimer <= 0) {
-        rightArm.rotation.x = THREE.MathUtils.lerp(rightArm.rotation.x, 0, damp);
-      }
-      rig.position.y = THREE.MathUtils.lerp(rig.position.y, 0, damp);
-    }
-
-    // Punch swing animation + hit detection at peak
     if (this.punchTimer > 0) {
       this.punchTimer -= dt;
       const progress = 1 - Math.max(0, this.punchTimer) / 0.3;
       const swing = Math.sin(progress * Math.PI);
-      rightArm.rotation.x = -swing * 1.75;
-      torso.rotation.y = swing * 0.38;
+      this.parts.rightArm.rotation.x = -swing * 1.85;
+      this.parts.rightElbow.rotation.x = -0.35;
+      this.parts.torso.rotation.y = swing * 0.42;
 
       if (this._punchHitPending && progress >= 0.35) {
         this._punchHitPending = false;
@@ -322,19 +270,56 @@ export class PlayerController {
         }
       }
     } else {
-      torso.rotation.y = THREE.MathUtils.lerp(torso.rotation.y, 0, Math.min(1, dt * 14));
+      this.parts.torso.rotation.y = THREE.MathUtils.lerp(this.parts.torso.rotation.y, 0, Math.min(1, dt * 14));
     }
+
+    this._updateFootCamera(camera);
   }
 
-  _updateChaseCamera(camera, targetPos, dist, heightOffset) {
-    const horiz = Math.cos(this.cameraPitch) * dist;
-    const vert = Math.sin(this.cameraPitch) * dist;
-    const cx = targetPos.x + Math.sin(this.cameraYaw) * horiz;
-    const cz = targetPos.z + Math.cos(this.cameraYaw) * horiz;
-    const cy = Math.max(0.8, targetPos.y + heightOffset + vert);
+  _updateFootCamera(camera) {
+    if (this.cameraMode === '1ST') {
+      const eye = new THREE.Vector3(this.position.x, this.position.y + 1.62, this.position.z);
+      camera.position.copy(eye);
+      const lookDir = new THREE.Vector3(
+        -Math.sin(this.cameraYaw) * Math.cos(this.cameraPitch),
+        -Math.sin(this.cameraPitch),
+        -Math.cos(this.cameraYaw) * Math.cos(this.cameraPitch)
+      );
+      camera.lookAt(eye.clone().add(lookDir.multiplyScalar(10)));
+      return;
+    }
+
+    const pitch = Math.max(0.05, this.cameraPitch);
+    const horiz = Math.cos(pitch) * this.cameraDist;
+    const vert = Math.sin(pitch) * this.cameraDist;
+    const cx = this.position.x + Math.sin(this.cameraYaw) * horiz;
+    const cz = this.position.z + Math.cos(this.cameraYaw) * horiz;
+    const cy = Math.max(0.8, this.position.y + 1.8 + vert);
 
     camera.position.lerp(new THREE.Vector3(cx, cy, cz), 0.18);
-    camera.lookAt(targetPos.x, targetPos.y + heightOffset * 0.7, targetPos.z);
+    camera.lookAt(this.position.x, this.position.y + 1.25, this.position.z);
+  }
+
+  _updateVehicleCamera(camera, vehicle) {
+    const vPos = vehicle.getPosition();
+    if (this.cameraMode === '1ST') {
+      const fwd = new THREE.Vector3(Math.sin(vehicle.yaw), 0, Math.cos(vehicle.yaw));
+      const eye = new THREE.Vector3(vPos.x, vPos.y + 0.58, vPos.z).addScaledVector(fwd, 0.35);
+      camera.position.copy(eye);
+      camera.lookAt(eye.x + fwd.x * 16, eye.y - 0.14, eye.z + fwd.z * 16);
+      return;
+    }
+
+    const pitch = Math.max(0.1, this.cameraPitch);
+    const dist = 9.2;
+    const horiz = Math.cos(pitch) * dist;
+    const vert = Math.sin(pitch) * dist;
+    const cx = vPos.x + Math.sin(this.cameraYaw) * horiz;
+    const cz = vPos.z + Math.cos(this.cameraYaw) * horiz;
+    const cy = Math.max(1.2, vPos.y + 2.4 + vert);
+
+    camera.position.lerp(new THREE.Vector3(cx, cy, cz), 0.18);
+    camera.lookAt(vPos.x, vPos.y + 1.1, vPos.z);
   }
 
   dispose() {

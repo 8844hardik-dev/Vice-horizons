@@ -19,12 +19,31 @@
       </div>
     </div>
 
+    <!-- Wasted Respawn Overlay -->
+    <div id="wasted-overlay" class="wasted-overlay hidden">
+      <div class="wasted-text">WASTED</div>
+    </div>
+
+    <!-- Fullscreen Interactive 2D World Map Modal -->
+    <div id="map-modal" class="map-modal hidden">
+      <div class="map-header">
+        <span>VICE HORIZON &bull; ISLAND MAP</span>
+        <div class="map-actions">
+          <button id="map-zoom-in" type="button">+</button>
+          <button id="map-zoom-out" type="button">&minus;</button>
+          <button id="map-center" type="button">CENTER</button>
+          <button id="map-close" class="map-close-btn" type="button">CLOSE</button>
+        </div>
+      </div>
+      <canvas id="full-map-canvas" class="full-map-canvas"></canvas>
+    </div>
+
     <!-- Staged Loading Screen Overlay -->
     <div id="loading-overlay" class="loading-overlay">
       <div class="loading-card">
         <div class="brand-badge">OPEN WORLD ENGINE</div>
         <h1 class="brand-title">VICE <span>HORIZON</span></h1>
-        <p class="brand-subtitle">1986 Sunset Coastline &bull; 4km &times; 4km Streamed City</p>
+        <p class="brand-subtitle">1986 Sunset Island &bull; 4km &times; 4km Streamed World</p>
 
         <div class="progress-track">
           <div id="loading-bar" class="progress-fill"></div>
@@ -34,12 +53,12 @@
         <button id="enter-btn" class="enter-btn" disabled>INITIALIZING...</button>
 
         <div class="controls-grid">
-          <div><span>Joystick / WASD</span> Move / Drive</div>
-          <div><span>Right Drag</span> Orbit Camera</div>
-          <div><span>PUNCH / Click</span> Melee Hit</div>
+          <div><span>Joystick / WASD</span> Move</div>
+          <div><span>Tap Minimap / M</span> Full Map</div>
+          <div><span>PUNCH / J</span> Melee (6 Hits KO)</div>
           <div><span>CAR / E</span> Enter / Exit Car</div>
-          <div><span>JUMP / Space</span> Jump / Brake</div>
-          <div><span>RUN / Shift</span> Sprint / Boost</div>
+          <div><span>CAM / C</span> 1st / 3rd Person</div>
+          <div><span>Drive Mode</span> L: Gas/Brk/NOS &bull; R: Steer</div>
         </div>
       </div>
     </div>
@@ -47,9 +66,16 @@
     <!-- Minimal In-Game HUD -->
     <div id="hud" class="hud hidden">
       <div class="hud-top-left">
-        <div class="hud-logo">VICE HORIZON</div>
-        <div id="hud-mode" class="hud-pill">ON FOOT</div>
-        <div id="hud-prompt" class="hud-prompt hidden">Tap <strong>CAR</strong> or press <strong>E</strong></div>
+        <canvas id="minimap-canvas" class="minimap-canvas" width="112" height="112" title="Tap for Full Map"></canvas>
+        <div class="hud-meta">
+          <div class="hud-logo">VICE HORIZON</div>
+          <div class="hp-track"><div id="hp-fill" class="hp-fill"></div></div>
+          <div class="hud-badges">
+            <div id="hud-mode" class="hud-pill">ON FOOT</div>
+            <div id="wanted-stars" class="wanted-stars hidden">&#9733;&#9733;&#9733;</div>
+          </div>
+          <div id="hud-prompt" class="hud-prompt hidden">Tap <strong>CAR</strong> or press <strong>E</strong></div>
+        </div>
       </div>
 
       <div id="perf-panel" class="hud-top-right">
@@ -65,17 +91,38 @@
         <small>KM/H</small>
       </div>
 
-      <!-- Mobile / Touch Landscape Controls -->
-      <div id="touch-controls" class="touch-controls">
+      <!-- On-Foot Touch Controls -->
+      <div id="foot-controls" class="touch-controls">
         <div id="joystick-zone" class="joystick-zone">
           <div id="joystick-knob" class="joystick-knob"></div>
         </div>
 
         <div class="action-cluster">
+          <button id="btn-cam" class="action-btn btn-cam" type="button">3RD</button>
           <button id="btn-car" class="action-btn btn-car hidden" type="button">CAR</button>
           <button id="btn-sprint" class="action-btn btn-sprint" type="button">RUN</button>
           <button id="btn-jump" class="action-btn btn-jump" type="button">JUMP</button>
           <button id="btn-punch" class="action-btn btn-punch" type="button">PUNCH</button>
+        </div>
+      </div>
+
+      <!-- Driving Touch Controls: Left = Brake, Accelerator, Nitro | Right = Steering + Exit/Cam -->
+      <div id="drive-controls" class="touch-controls hidden">
+        <div class="drive-left">
+          <button id="btn-brake" class="drive-btn btn-brake" type="button">BRK</button>
+          <button id="btn-accel" class="drive-btn btn-accel" type="button">GAS</button>
+          <button id="btn-nitro" class="drive-btn btn-nitro" type="button">NOS</button>
+        </div>
+
+        <div class="drive-right">
+          <div class="drive-top-btns">
+            <button id="btn-drive-cam" class="action-btn btn-cam" type="button">3RD</button>
+            <button id="btn-exit-car" class="action-btn btn-car" type="button">EXIT</button>
+          </div>
+          <div class="steer-row">
+            <button id="btn-steer-left" class="steer-btn" type="button">&#9664;</button>
+            <button id="btn-steer-right" class="steer-btn" type="button">&#9654;</button>
+          </div>
         </div>
       </div>
     </div>

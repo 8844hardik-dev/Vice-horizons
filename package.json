@@ -1,17 +1,19 @@
 {
   "name": "vice-horizon",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "type": "module",
-  "description": "VICE HORIZON - Low-memory Vice City sunset open-world game with chunk streaming, hybrid shadows, and Rapier WASM physics.",
+  "description": "VICE HORIZON - Low-memory Vice City sunset open-world multiplayer game with Three.js, Rapier WASM, and WebSocket rooms.",
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "start": "node server.js"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "^0.21.0",
-    "three": "^0.186.1"
+    "three": "^0.186.1",
+    "ws": "^8.18.0"
   },
   "devDependencies": {
     "vite": "^5.4.11"

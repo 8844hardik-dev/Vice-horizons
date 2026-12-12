@@ -43,9 +43,11 @@ export class PlayerController {
     this.touchSprint = false;
     this.touchJump = false;
 
-    // Dedicated Driving touch controls (Left: accel/brake/nitro | Right: steer L/R)
+    // Dedicated Driving touch controls
     this.driveInput = { accel: false, brake: false, nitro: false, left: false, right: false };
 
+    this.horizSpeed = 0;
+    this.isSprinting = false;
     this.walkPhase = 0;
     this.punchTimer = 0;
     this.punchCooldown = 0;
@@ -65,6 +67,12 @@ export class PlayerController {
     if (this.hp <= 0 && this.onWasted) {
       this.onWasted();
     }
+  }
+
+  applyKnockback(kx, kz) {
+    if (this.inVehicle) return;
+    const vel = this.body.linvel();
+    this.body.setLinvel({ x: kx, y: Math.max(vel.y, 2.5), z: kz }, true);
   }
 
   respawn() {
@@ -163,6 +171,8 @@ export class PlayerController {
     this.inVehicle = vehicle;
     this.mesh.visible = false;
     this.body.setEnabled(false);
+    // Align chase camera directly behind the car's rear
+    this.cameraYaw = vehicle.yaw + Math.PI;
   }
 
   exitVehicle() {
@@ -184,7 +194,9 @@ export class PlayerController {
     if (this.inVehicle) {
       const vPos = this.inVehicle.getPosition();
       this.position.copy(vPos);
-      this._updateVehicleCamera(camera, this.inVehicle);
+      this.yaw = this.inVehicle.yaw;
+      this.horizSpeed = this.inVehicle.speedKmh;
+      this._updateVehicleCamera(dt, camera, this.inVehicle);
       return;
     }
 
@@ -199,6 +211,7 @@ export class PlayerController {
     const strafe = THREE.MathUtils.clamp(keyStrafe + this.joy.x, -1, 1);
 
     const sprinting = this.touchSprint || this.keys.has('ShiftLeft') || this.keys.has('ShiftRight');
+    this.isSprinting = sprinting;
     const maxSpeed = sprinting ? 11.5 : 6.4;
 
     const sin = Math.sin(this.cameraYaw);
@@ -234,7 +247,6 @@ export class PlayerController {
 
     this.body.setLinvel({ x: vx, y: vy, z: vz }, true);
 
-    // Enforce World Border clamp
     const lim = WORLD_CONFIG.BORDER_LIMIT - 2;
     if (Math.abs(pos.x) > lim || Math.abs(pos.z) > lim) {
       this.body.setTranslation(
@@ -252,7 +264,8 @@ export class PlayerController {
     this.mesh.position.copy(this.position);
     this.mesh.rotation.y = this.yaw;
 
-    animateHumanWalk(this.parts, dt, Math.hypot(vx, vz), sprinting, this);
+    this.horizSpeed = Math.hypot(vx, vz);
+    animateHumanWalk(this.parts, dt, this.horizSpeed, sprinting, this);
 
     if (this.punchTimer > 0) {
       this.punchTimer -= dt;
@@ -300,7 +313,7 @@ export class PlayerController {
     camera.lookAt(this.position.x, this.position.y + 1.25, this.position.z);
   }
 
-  _updateVehicleCamera(camera, vehicle) {
+  _updateVehicleCamera(dt, camera, vehicle) {
     const vPos = vehicle.getPosition();
     if (this.cameraMode === '1ST') {
       const fwd = new THREE.Vector3(Math.sin(vehicle.yaw), 0, Math.cos(vehicle.yaw));
@@ -310,16 +323,25 @@ export class PlayerController {
       return;
     }
 
-    const pitch = Math.max(0.1, this.cameraPitch);
-    const dist = 9.2;
+    // Gently follow behind the car when driving and not dragging camera manually
+    if (!this._isDragging && this._camTouchId === null && vehicle.speedKmh > 4) {
+      const targetCamYaw = vehicle.yaw + Math.PI;
+      let diff = targetCamYaw - this.cameraYaw;
+      while (diff > Math.PI) diff -= Math.PI * 2;
+      while (diff < -Math.PI) diff += Math.PI * 2;
+      this.cameraYaw += diff * Math.min(1, dt * 3.2);
+    }
+
+    const pitch = Math.max(0.12, this.cameraPitch);
+    const dist = 9.0;
     const horiz = Math.cos(pitch) * dist;
     const vert = Math.sin(pitch) * dist;
     const cx = vPos.x + Math.sin(this.cameraYaw) * horiz;
     const cz = vPos.z + Math.cos(this.cameraYaw) * horiz;
-    const cy = Math.max(1.2, vPos.y + 2.4 + vert);
+    const cy = Math.max(1.2, vPos.y + 2.3 + vert);
 
-    camera.position.lerp(new THREE.Vector3(cx, cy, cz), 0.18);
-    camera.lookAt(vPos.x, vPos.y + 1.1, vPos.z);
+    camera.position.lerp(new THREE.Vector3(cx, cy, cz), 0.22);
+    camera.lookAt(vPos.x, vPos.y + 1.05, vPos.z);
   }
 
   dispose() {

@@ -1,13 +1,9 @@
 services:
   - type: web
     name: vice-horizon
-    runtime: static
+    runtime: node
     buildCommand: npm install && npm run build
-    staticPublishPath: dist
-    headers:
-      - path: /*
-        name: Cross-Origin-Opener-Policy
-        value: same-origin
-      - path: /*
-        name: Cross-Origin-Embedder-Policy
-        value: credentialless
+    startCommand: node server.js
+    envVars:
+      - key: NODE_ENV
+        value: production

@@ -6,6 +6,11 @@ const loadingOverlay = document.getElementById('loading-overlay');
 const loadingBar = document.getElementById('loading-bar');
 const loadingStage = document.getElementById('loading-stage');
 const enterBtn = document.getElementById('enter-btn');
+const createRoomBtn = document.getElementById('create-room-btn');
+const joinRoomBtn = document.getElementById('join-room-btn');
+const playerNameInput = document.getElementById('player-name-input');
+const roomCodeInput = document.getElementById('room-code-input');
+const lobbyError = document.getElementById('lobby-error');
 const hud = document.getElementById('hud');
 
 const rotateOverlay = document.getElementById('rotate-overlay');
@@ -41,6 +46,7 @@ const ui = {
   wastedOverlay: document.getElementById('wasted-overlay'),
   hpFill: document.getElementById('hp-fill'),
   hudMode: document.getElementById('hud-mode'),
+  roomBadge: document.getElementById('room-badge'),
   hudPrompt: document.getElementById('hud-prompt'),
   wantedStars: document.getElementById('wanted-stars'),
   perfPanel: document.getElementById('perf-panel'),
@@ -110,22 +116,58 @@ engine
   })
   .then(() => {
     enterBtn.disabled = false;
-    enterBtn.textContent = 'ENTER VICE HORIZON';
+    createRoomBtn.disabled = false;
+    joinRoomBtn.disabled = false;
   })
   .catch((err) => {
     loadingStage.textContent = `Boot error: ${err.message}`;
     console.error(err);
   });
 
-enterBtn.addEventListener('click', () => {
-  requestFullscreenAndLandscape();
+function launchGame() {
   loadingOverlay.classList.add('fade-out');
   hud.classList.remove('hidden');
   engine.start();
   setTimeout(() => {
     loadingOverlay.classList.add('hidden');
   }, 460);
+}
+
+enterBtn.addEventListener('click', () => {
+  requestFullscreenAndLandscape();
+  launchGame();
 });
+
+async function handleMultiplayer(mode) {
+  requestFullscreenAndLandscape();
+  lobbyError.classList.add('hidden');
+  const name = playerNameInput.value.trim() || 'Tommy';
+  const code = roomCodeInput.value.trim().toUpperCase();
+
+  if (mode === 'join' && !code) {
+    lobbyError.textContent = 'Enter a Room Code (e.g. VH-4821) to join.';
+    lobbyError.classList.remove('hidden');
+    return;
+  }
+
+  loadingStage.textContent = mode === 'create' ? 'Creating room...' : `Joining ${code}...`;
+  createRoomBtn.disabled = true;
+  joinRoomBtn.disabled = true;
+
+  try {
+    await engine.network.connectAndJoin(mode, name, code);
+    launchGame();
+  } catch (err) {
+    lobbyError.textContent = err.message;
+    lobbyError.classList.remove('hidden');
+    loadingStage.textContent = 'Ready! Choose Solo or Multiplayer Room.';
+    createRoomBtn.disabled = false;
+    joinRoomBtn.disabled = false;
+  }
+}
+
+createRoomBtn.addEventListener('click', () => handleMultiplayer('create'));
+joinRoomBtn.addEventListener('click', () => handleMultiplayer('join'));
 
 // Fullscreen Interactive Map (Tap Minimap or Press M)
 function toggleFullMap(forceState) {
@@ -151,10 +193,9 @@ mapZoomOut.addEventListener('click', () => engine.minimap?.zoomBy(0.74));
 mapCenter.addEventListener('click', () => engine.minimap?.resetPan(engine.player.position));
 
 window.addEventListener('keydown', (e) => {
-  if (e.code === 'KeyM') toggleFullMap();
+  if (e.code === 'KeyM' && document.activeElement.tagName !== 'INPUT') toggleFullMap();
 });
 
-// Pan & Wheel Zoom on Fullscreen Map
 let mapDrag = false;
 let mapLast = { x: 0, y: 0 };
 fullMapCanvas.addEventListener('mousedown', (e) => {
@@ -310,7 +351,6 @@ function bindHoldButton(el, onDown, onUp) {
   });
 }
 
-// On-foot buttons
 bindHoldButton(btnPunch, () => engine.player?.triggerPunch(), () => {});
 bindHoldButton(
   btnJump,
@@ -323,7 +363,6 @@ bindHoldButton(
   () => { if (engine.player) engine.player.touchSprint = false; }
 );
 
-// Driving buttons: Left = Brake, Accel, Nitro | Right = Steer Left, Steer Right
 bindHoldButton(
   btnBrake,
   () => { if (engine.player) engine.player.driveInput.brake = true; },

@@ -11,6 +11,7 @@ const DISTRICT_COLORS = {
 
 /**
  * Real GTA-style 2D Minimap Radar + Fullscreen Interactive Zoom/Pan World Map.
+ * Shows roads, ocean, cars, police, NPCs, and multiplayer remote players.
  */
 export class Minimap {
   constructor(miniCanvas, fullCanvas) {
@@ -20,7 +21,7 @@ export class Minimap {
     this.fullCtx = fullCanvas ? fullCanvas.getContext('2d') : null;
 
     this.isExpanded = false;
-    this.fullZoom = 0.16; // pixels per meter
+    this.fullZoom = 0.16;
     this.panX = 0;
     this.panZ = 0;
   }
@@ -34,7 +35,7 @@ export class Minimap {
     this.fullZoom = Math.max(0.05, Math.min(1.2, this.fullZoom * factor));
   }
 
-  renderMini(playerPos, headingYaw, vehicles, npcs, wantedLevel) {
+  renderMini(playerPos, headingYaw, vehicles, npcs, remotePlayers, wantedLevel) {
     const ctx = this.miniCtx;
     const s = this.miniCanvas.width;
     const half = s / 2;
@@ -55,11 +56,10 @@ export class Minimap {
     ctx.rotate(headingYaw);
 
     this._drawWorldGrid(ctx, playerPos.x, playerPos.z, range, scale, false);
-    this._drawEntities(ctx, playerPos.x, playerPos.z, scale, half, vehicles, npcs);
+    this._drawEntities(ctx, playerPos.x, playerPos.z, scale, half, vehicles, npcs, remotePlayers);
 
     ctx.restore();
 
-    // Player center arrow
     ctx.fillStyle = '#ffd166';
     ctx.beginPath();
     ctx.moveTo(half, half - 6);
@@ -83,7 +83,7 @@ export class Minimap {
     ctx.stroke();
   }
 
-  renderFull(playerPos, headingYaw, vehicles, npcs) {
+  renderFull(playerPos, headingYaw, vehicles, npcs, remotePlayers) {
     if (!this.fullCanvas || !this.fullCtx || !this.isExpanded) return;
     const ctx = this.fullCtx;
     const w = this.fullCanvas.width;
@@ -100,7 +100,6 @@ export class Minimap {
 
     this._drawWorldGrid(ctx, this.panX, this.panZ, range, this.fullZoom, true);
 
-    // Draw World Border dashed line
     const bl = WORLD_CONFIG.BORDER_LIMIT;
     ctx.strokeStyle = '#ff2a85';
     ctx.lineWidth = 2;
@@ -113,9 +112,8 @@ export class Minimap {
     );
     ctx.setLineDash([]);
 
-    this._drawEntities(ctx, this.panX, this.panZ, this.fullZoom, Math.max(w, h), vehicles, npcs);
+    this._drawEntities(ctx, this.panX, this.panZ, this.fullZoom, Math.max(w, h), vehicles, npcs, remotePlayers);
 
-    // Player icon on full map
     const px = (playerPos.x - this.panX) * this.fullZoom;
     const pz = (playerPos.z - this.panZ) * this.fullZoom;
     ctx.save();
@@ -144,7 +142,6 @@ export class Minimap {
     const startCz = Math.max(-WORLD_CONFIG.WORLD_GRID_RADIUS, Math.floor((originZ - range) / chunk) - 1);
     const endCz = Math.min(WORLD_CONFIG.WORLD_GRID_RADIUS - 1, Math.floor((originZ + range) / chunk) + 1);
 
-    // District blocks
     const blockPx = chunk * scale;
     for (let cz = startCz; cz <= endCz; cz++) {
       for (let cx = startCx; cx <= endCx; cx++) {
@@ -157,12 +154,11 @@ export class Minimap {
       }
     }
 
-    // 100m Grid Roads inside island
     const ir = WORLD_CONFIG.ISLAND_RADIUS;
     const roadW = Math.max(1.5, 14 * scale);
     ctx.fillStyle = '#181421';
-    const minIslandCoord = (-ir * chunk - chunk * 0.5);
-    const maxIslandCoord = (ir * chunk - chunk * 0.5);
+    const minIslandCoord = -ir * chunk - chunk * 0.5;
+    const maxIslandCoord = ir * chunk - chunk * 0.5;
     const spanPx = (maxIslandCoord - minIslandCoord) * scale;
 
     for (let cx = Math.max(-ir, startCx); cx <= Math.min(ir - 1, endCx); cx++) {
@@ -185,7 +181,7 @@ export class Minimap {
     }
   }
 
-  _drawEntities(ctx, originX, originZ, scale, clipR, vehicles, npcs) {
+  _drawEntities(ctx, originX, originZ, scale, clipR, vehicles, npcs, remotePlayers) {
     for (const npc of npcs) {
       if (npc.dead) continue;
       const dx = (npc.mesh.position.x - originX) * scale;
@@ -205,6 +201,18 @@ export class Minimap {
       if (Math.abs(dx) > clipR || Math.abs(dz) > clipR) continue;
       ctx.fillStyle = v.isPolice ? (flash ? '#ff2a55' : '#38bdf8') : '#2ce8f5';
       ctx.fillRect(dx - 2.5, dz - 2.5, 5, 5);
+    }
+
+    if (remotePlayers) {
+      for (const rp of remotePlayers.values()) {
+        const dx = (rp.pos.x - originX) * scale;
+        const dz = (rp.pos.z - originZ) * scale;
+        if (Math.abs(dx) > clipR || Math.abs(dz) > clipR) continue;
+        ctx.fillStyle = '#4ade80';
+        ctx.beginPath();
+        ctx.arc(dx, dz, 4, 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
   }
 }

@@ -166,7 +166,7 @@ body {
   touch-action: none;
 }
 
-/* Loading Screen Overlay */
+/* Loading Screen & Lobby Overlay */
 .loading-overlay {
   position: fixed;
   inset: 0;
@@ -174,7 +174,7 @@ body {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 16px;
+  padding: 12px;
   background: radial-gradient(circle at 50% 35%, rgba(255, 62, 138, 0.22), rgba(13, 6, 24, 0.92) 70%);
   backdrop-filter: blur(8px);
   transition: opacity 0.45s ease;
@@ -187,10 +187,10 @@ body {
 
 .loading-card {
   width: 100%;
-  max-width: 520px;
-  max-height: 92vh;
+  max-width: 540px;
+  max-height: 94vh;
   overflow-y: auto;
-  padding: 24px 24px;
+  padding: 20px 22px;
   border-radius: 18px;
   background: var(--glass-bg);
   border: 1px solid var(--glass-border);
@@ -202,23 +202,23 @@ body {
   display: inline-block;
   font-size: 10px;
   font-weight: 700;
-  letter-spacing: 0.22em;
+  letter-spacing: 0.2em;
   color: var(--cyan-neon);
   border: 1px solid rgba(44, 232, 245, 0.35);
   border-radius: 999px;
   padding: 3px 10px;
-  margin-bottom: 10px;
+  margin-bottom: 8px;
 }
 
 .brand-title {
-  font-size: clamp(28px, 5vw, 44px);
+  font-size: clamp(26px, 5vw, 42px);
   font-weight: 900;
   letter-spacing: 0.08em;
   line-height: 1;
   background: linear-gradient(135deg, var(--sunset-gold), var(--sunset-orange) 45%, var(--sunset-pink));
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
-  margin-bottom: 6px;
+  margin-bottom: 5px;
 }
 
 .brand-title span {
@@ -226,18 +226,18 @@ body {
 }
 
 .brand-subtitle {
-  font-size: 12px;
+  font-size: 11px;
   color: rgba(255, 255, 255, 0.72);
-  margin-bottom: 16px;
+  margin-bottom: 12px;
 }
 
 .progress-track {
   width: 100%;
-  height: 7px;
+  height: 6px;
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.1);
   overflow: hidden;
-  margin-bottom: 8px;
+  margin-bottom: 6px;
 }
 
 .progress-fill {
@@ -253,36 +253,86 @@ body {
   letter-spacing: 0.04em;
   color: rgba(255, 255, 255, 0.78);
   min-height: 16px;
-  margin-bottom: 14px;
+  margin-bottom: 12px;
+}
+
+.lobby-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.lobby-input {
+  width: 100%;
+  padding: 9px 11px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(10, 4, 20, 0.75);
+  color: #fff;
+  font-size: 12px;
+  outline: none;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.lobby-input:focus {
+  border-color: var(--cyan-neon);
+}
+
+.lobby-btns {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.enter-btn,
+.mp-btn {
+  padding: 10px 8px;
+  border: none;
+  border-radius: 9px;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  cursor: pointer;
 }
 
 .enter-btn {
-  width: 100%;
-  padding: 12px 18px;
-  border: none;
-  border-radius: 10px;
-  font-size: 14px;
-  font-weight: 800;
-  letter-spacing: 0.14em;
   color: #160722;
-  background: linear-gradient(90deg, var(--sunset-gold), var(--sunset-orange), var(--sunset-pink));
-  cursor: pointer;
-  margin-bottom: 16px;
+  background: linear-gradient(90deg, var(--sunset-gold), var(--sunset-orange));
 }
 
-.enter-btn:disabled {
+.mp-create {
+  color: #fff;
+  background: linear-gradient(90deg, #ff3e8a, #c77dff);
+}
+
+.mp-join {
+  color: #0d0618;
+  background: var(--cyan-neon);
+}
+
+.enter-btn:disabled,
+.mp-btn:disabled {
   opacity: 0.45;
   cursor: not-allowed;
+}
+
+.lobby-error {
+  font-size: 11px;
+  color: #ff6b8b;
+  margin-bottom: 8px;
 }
 
 .controls-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 6px 10px;
+  gap: 5px 10px;
   text-align: left;
-  font-size: 11px;
+  font-size: 10px;
   color: rgba(255, 255, 255, 0.72);
-  padding-top: 12px;
+  padding-top: 10px;
   border-top: 1px solid rgba(255, 255, 255, 0.1);
 }
 
@@ -295,18 +345,14 @@ body {
 
 @media (max-height: 460px) {
   .loading-card {
-    padding: 14px 18px;
+    padding: 12px 16px;
   }
   .brand-badge,
   .brand-subtitle {
     display: none;
   }
   .brand-title {
-    margin-bottom: 10px;
-  }
-  .enter-btn {
-    padding: 10px 14px;
-    margin-bottom: 10px;
+    margin-bottom: 8px;
   }
 }
 
@@ -370,19 +416,25 @@ body {
 
 .hud-badges {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
 }
 
 .hud-pill {
   font-size: 10px;
   font-weight: 700;
-  letter-spacing: 0.12em;
+  letter-spacing: 0.1em;
   padding: 3px 8px;
   border-radius: 6px;
   background: var(--glass-bg);
   border: 1px solid var(--glass-border);
   color: var(--cyan-neon);
+}
+
+.room-pill {
+  color: #4ade80;
+  border-color: rgba(74, 222, 128, 0.5);
 }
 
 .wanted-stars {
@@ -556,7 +608,7 @@ body {
   border-color: rgba(199, 125, 255, 0.55);
 }
 
-/* Dedicated Driving Controls: Left = Pedals (BRK, GAS, NOS) | Right = Steering (L, R) */
+/* Dedicated Driving Controls */
 .drive-left {
   position: absolute;
   bottom: max(18px, env(safe-area-inset-bottom));

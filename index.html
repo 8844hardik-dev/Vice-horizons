@@ -38,10 +38,10 @@
       <canvas id="full-map-canvas" class="full-map-canvas"></canvas>
     </div>
 
-    <!-- Staged Loading Screen Overlay -->
+    <!-- Staged Loading Screen & Multiplayer Lobby Overlay -->
     <div id="loading-overlay" class="loading-overlay">
       <div class="loading-card">
-        <div class="brand-badge">OPEN WORLD ENGINE</div>
+        <div class="brand-badge">OPEN WORLD &bull; 5-PLAYER MULTIPLAYER</div>
         <h1 class="brand-title">VICE <span>HORIZON</span></h1>
         <p class="brand-subtitle">1986 Sunset Island &bull; 4km &times; 4km Streamed World</p>
 
@@ -50,7 +50,18 @@
         </div>
         <div id="loading-stage" class="loading-stage">Booting engine...</div>
 
-        <button id="enter-btn" class="enter-btn" disabled>INITIALIZING...</button>
+        <!-- Lobby Controls -->
+        <div class="lobby-row">
+          <input id="player-name-input" class="lobby-input" type="text" maxlength="14" placeholder="Your Name (e.g. Tommy)" value="Tommy" />
+          <input id="room-code-input" class="lobby-input" type="text" maxlength="8" placeholder="Room Code (VH-XXXX)" />
+        </div>
+
+        <div class="lobby-btns">
+          <button id="enter-btn" class="enter-btn" disabled>SOLO PLAY</button>
+          <button id="create-room-btn" class="mp-btn mp-create" disabled>CREATE ROOM</button>
+          <button id="join-room-btn" class="mp-btn mp-join" disabled>JOIN ROOM</button>
+        </div>
+        <div id="lobby-error" class="lobby-error hidden"></div>
 
         <div class="controls-grid">
           <div><span>Joystick / WASD</span> Move</div>
@@ -72,6 +83,7 @@
           <div class="hp-track"><div id="hp-fill" class="hp-fill"></div></div>
           <div class="hud-badges">
             <div id="hud-mode" class="hud-pill">ON FOOT</div>
+            <div id="room-badge" class="hud-pill room-pill hidden">ROOM</div>
             <div id="wanted-stars" class="wanted-stars hidden">&#9733;&#9733;&#9733;</div>
           </div>
           <div id="hud-prompt" class="hud-prompt hidden">Tap <strong>CAR</strong> or press <strong>E</strong></div>
@@ -106,7 +118,7 @@
         </div>
       </div>
 
-      <!-- Driving Touch Controls: Left = Brake, Accelerator, Nitro | Right = Steering + Exit/Cam -->
+      <!-- Driving Touch Controls -->
       <div id="drive-controls" class="touch-controls hidden">
         <div class="drive-left">
           <button id="btn-brake" class="drive-btn btn-brake" type="button">BRK</button>

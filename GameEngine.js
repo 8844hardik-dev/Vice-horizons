@@ -10,6 +10,8 @@ import { PlayerController } from './PlayerController.js';
 import { VehicleManager } from './VehicleManager.js';
 import { NPCManager } from './NPCManager.js';
 import { Minimap } from './Minimap.js';
+import { NetworkManager } from './NetworkManager.js';
+import { RemotePlayerManager } from './RemotePlayerManager.js';
 
 export class GameEngine {
   constructor(canvas, ui) {
@@ -56,6 +58,9 @@ export class GameEngine {
     this.npcs = null;
     this.minimap = ui.minimapCanvas ? new Minimap(ui.minimapCanvas, ui.fullMapCanvas) : null;
 
+    this.network = new NetworkManager();
+    this.remotePlayers = null;
+
     this.wantedLevel = 0;
     this.wantedTimer = 0;
     this.wastedTimer = 0;
@@ -82,12 +87,21 @@ export class GameEngine {
       onStage(55 + Math.round(frac * 30), 'Streaming starting 3x3 active & horizon chunks...');
     });
 
-    onStage(90, 'Spawning traffic & pedestrians...');
+    onStage(90, 'Spawning traffic, pedestrians & multiplayer sync...');
     this.vehicles = new VehicleManager(this.scene, this.physicsWorld);
     this.npcs = new NPCManager(this.scene);
+    this.remotePlayers = new RemotePlayerManager(this.scene);
+
+    this._wireNetwork();
 
     this.player.onPunchHit = (origin, fwdDir) => {
       this.npcs.tryHit(origin, fwdDir);
+      // Phase 2 PvP punch against remote players
+      const remoteHit = this.remotePlayers.tryHitRemote(origin, fwdDir);
+      if (remoteHit && this.network.connected) {
+        this.network.sendHit(remoteHit.id, 20, remoteHit.knockX, remoteHit.knockZ);
+        this._setWantedLevel(Math.max(this.wantedLevel, 1));
+      }
     };
 
     this.npcs.onHitPlayer = (dmg) => {
@@ -101,11 +115,6 @@ export class GameEngine {
       if (this.ui.wastedOverlay) this.ui.wastedOverlay.classList.remove('hidden');
     };
 
-    // Exact Wanted rules:
-    // - Punching NPC without killing -> NO police (handled in NPCManager)
-    // - NPC killed by punch -> 1 Star
-    // - NPC killed by car -> 2 Stars
-    // - Cop punched or killed -> 3 Stars
     this.npcs.onKillNPC = (npc, cause) => {
       if (npc.isCop || cause === 'cop_hit') {
         this._setWantedLevel(3);
@@ -120,7 +129,42 @@ export class GameEngine {
     this.atmosphere.update(this.player.position);
     this.post.render();
 
-    onStage(100, 'Ready to enter Vice Horizon.');
+    onStage(100, 'Ready! Choose Solo or Multiplayer Room.');
+  }
+
+  _wireNetwork() {
+    this.network.onJoined = (msg) => {
+      for (const p of msg.players) {
+        this.remotePlayers.addPlayer(p.id, p.name, p.state);
+      }
+      this._updateRoomBadge();
+    };
+    this.network.onPlayerJoined = (msg) => {
+      this.remotePlayers.addPlayer(msg.id, msg.name);
+      this._updateRoomBadge();
+    };
+    this.network.onPlayerLeft = (msg) => {
+      this.remotePlayers.removePlayer(msg.id);
+      this._updateRoomBadge();
+    };
+    this.network.onRemoteState = (msg) => {
+      this.remotePlayers.applyState(msg.id, msg.state);
+    };
+    this.network.onHit = (msg) => {
+      this.player.takeDamage(msg.damage);
+      this.player.applyKnockback(msg.knockX, msg.knockZ);
+    };
+  }
+
+  _updateRoomBadge() {
+    if (!this.ui.roomBadge) return;
+    if (this.network.connected && this.network.roomCode) {
+      const count = 1 + (this.remotePlayers ? this.remotePlayers.players.size : 0);
+      this.ui.roomBadge.textContent = `ROOM ${this.network.roomCode} (${count}/5)`;
+      this.ui.roomBadge.classList.remove('hidden');
+    } else {
+      this.ui.roomBadge.classList.add('hidden');
+    }
   }
 
   _setWantedLevel(level) {
@@ -133,6 +177,7 @@ export class GameEngine {
 
   start() {
     this.paused = false;
+    this._updateRoomBadge();
     if (!this.running) {
       this.running = true;
       this._lastTime = performance.now();
@@ -155,10 +200,8 @@ export class GameEngine {
       const car = this.vehicles.findNearestVehicle(this.player.position);
       if (car) {
         if (car.isPolice) {
-          // Stealing a police cruiser -> 3 Stars immediately
           this._setWantedLevel(3);
         } else if (car.hasTrafficDriver) {
-          // Carjacking civilian -> driver exits & fights AND cops arrive (1 Star)
           car.hasTrafficDriver = false;
           const cp = car.getPosition();
           this.npcs.spawnAngryDriver(cp.x - 2.2, cp.z);
@@ -252,7 +295,23 @@ export class GameEngine {
           this.blobShadows
         );
         this.npcs.update(dt, this.player.position, this.vehicles.vehicles, this.blobShadows);
+        this.remotePlayers.update(dt, this.blobShadows);
         this.blobShadows.commit(this.player.position);
+
+        // Broadcast local state at 20 Hz if connected to a room
+        if (this.network.connected) {
+          this.network.sendState(dt, {
+            x: +this.player.position.x.toFixed(2),
+            y: +this.player.position.y.toFixed(2),
+            z: +this.player.position.z.toFixed(2),
+            yaw: +this.player.yaw.toFixed(3),
+            speed: +this.player.horizSpeed.toFixed(2),
+            sprinting: this.player.isSprinting,
+            punching: this.player.punchTimer > 0.15,
+            inCar: Boolean(this.player.inVehicle),
+            carType: this.player.inVehicle?.type || null
+          });
+        }
       }
 
       if (this.minimap) {
@@ -265,13 +324,15 @@ export class GameEngine {
           heading,
           this.vehicles.vehicles,
           this.npcs.npcs,
+          this.remotePlayers.players,
           this.wantedLevel
         );
         this.minimap.renderFull(
           this.player.position,
           heading,
           this.vehicles.vehicles,
-          this.npcs.npcs
+          this.npcs.npcs,
+          this.remotePlayers.players
         );
       }
 

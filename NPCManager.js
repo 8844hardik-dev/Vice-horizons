@@ -87,7 +87,8 @@ export class NPCManager {
       hostile: isCop,
       isCop,
       hasPistol: hasPistol || isCop,
-      knockVel: new THREE.Vector3()
+      knockVel: new THREE.Vector3(),
+      vy: 0
     };
   }
 
@@ -185,6 +186,45 @@ export class NPCManager {
     return null;
   }
 
+  raycastNPC(origin, rayDir, maxRange = 110) {
+    let best = null;
+    let bestT = maxRange;
+    const hitPos = new THREE.Vector3();
+
+    for (const npc of this.npcs) {
+      if (npc.dead) continue;
+      const tx = npc.mesh.position.x - origin.x;
+      const ty = npc.mesh.position.y + 1.1 - origin.y;
+      const tz = npc.mesh.position.z - origin.z;
+
+      const proj = tx * rayDir.x + ty * rayDir.y + tz * rayDir.z;
+      if (proj < 0.5 || proj > bestT) continue;
+
+      const cx = origin.x + rayDir.x * proj - npc.mesh.position.x;
+      const cy = origin.y + rayDir.y * proj - (npc.mesh.position.y + 1.1);
+      const cz = origin.z + rayDir.z * proj - npc.mesh.position.z;
+      if (cx * cx + cz * cz < 0.95 * 0.95 && Math.abs(cy) < 1.15) {
+        bestT = proj;
+        best = npc;
+      }
+    }
+    if (!best) return null;
+    hitPos.copy(origin).addScaledVector(rayDir, bestT);
+    return { npc: best, dist: bestT, hitPos };
+  }
+
+  pullByClaw(npc, playerPos) {
+    const dx = playerPos.x - npc.mesh.position.x;
+    const dz = playerPos.z - npc.mesh.position.z;
+    const dist = Math.hypot(dx, dz) || 1;
+    const speed = Math.min(28, Math.max(12, dist * 1.45));
+    npc.knockVel.set((dx / dist) * speed, 0, (dz / dist) * speed);
+    npc.vy = 9.2;
+    npc.mesh.position.y = Math.max(npc.mesh.position.y, 0.25);
+    npc.hitTimer = 0.78;
+    npc.hostile = true;
+  }
+
   tryShootHit(origin, rayDir, maxRange, damage, cause = 'gun') {
     let best = null;
     let bestT = maxRange;
@@ -267,12 +307,21 @@ export class NPCManager {
 
       if (npc.attackCooldown > 0) npc.attackCooldown -= dt;
 
+      if (npc.mesh.position.y > 0 || npc.vy > 0) {
+        npc.vy -= 22 * dt;
+        npc.mesh.position.y += npc.vy * dt;
+        if (npc.mesh.position.y <= 0) {
+          npc.mesh.position.y = 0;
+          npc.vy = 0;
+        }
+      }
+
       if (npc.hitTimer > 0) {
         npc.hitTimer -= dt;
         npc.mesh.position.x += npc.knockVel.x * dt;
         npc.mesh.position.z += npc.knockVel.z * dt;
-        npc.knockVel.multiplyScalar(Math.max(0, 1 - dt * 6));
-        npc.parts.rig.rotation.x = -Math.sin((npc.hitTimer / 0.36) * Math.PI) * 0.42;
+        npc.knockVel.multiplyScalar(Math.max(0, 1 - dt * 3.5));
+        npc.parts.rig.rotation.x = -Math.sin(Math.min(1, npc.hitTimer / 0.36) * Math.PI) * 0.42;
       } else if (npc.hostile) {
         const dx = playerPos.x - npc.mesh.position.x;
         const dz = playerPos.z - npc.mesh.position.z;

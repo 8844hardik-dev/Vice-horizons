@@ -29,14 +29,7 @@ const weaponHudBtn = document.getElementById('weapon-hud-btn');
 const weaponDrawer = document.getElementById('weapon-drawer');
 const slotM4Info = document.getElementById('slot-m4-info');
 const slotKatanaInfo = document.getElementById('slot-katana-info');
-
-const shopModal = document.getElementById('shop-modal');
-const shopCash = document.getElementById('shop-cash');
-const buyM4Btn = document.getElementById('buy-m4');
-const buyAmmoBtn = document.getElementById('buy-ammo');
-const buyKatanaBtn = document.getElementById('buy-katana');
-const buyMedkitBtn = document.getElementById('buy-medkit');
-const shopCloseBtn = document.getElementById('shop-close');
+const slotClawInfo = document.getElementById('slot-claw-info');
 
 const joystickZone = document.getElementById('joystick-zone');
 const joystickKnob = document.getElementById('joystick-knob');
@@ -199,6 +192,7 @@ function refreshWeaponDrawer() {
   if (!engine.weapons) return;
   slotM4Info.textContent = engine.weapons.unlocked.M4 ? `${engine.weapons.m4Ammo}/100` : 'SHOP $450';
   slotKatanaInfo.textContent = engine.weapons.unlocked.KATANA ? 'OWNED' : 'SHOP $300';
+  slotClawInfo.textContent = engine.weapons.unlocked.CLAW ? 'OWNED' : 'SHOP $350';
 
   weaponDrawer.querySelectorAll('.weapon-slot').forEach((btn) => {
     const id = btn.dataset.weapon;
@@ -225,61 +219,11 @@ weaponDrawer.querySelectorAll('.weapon-slot').forEach((btn) => {
   });
 });
 
-// Ammu-Vice Weapon Shop Modal
-function refreshShopModal() {
-  if (!engine.player || !engine.weapons) return;
-  shopCash.textContent = `$${engine.player.cash}`;
-  buyM4Btn.disabled = engine.weapons.unlocked.M4 || engine.player.cash < 450;
-  buyAmmoBtn.disabled = !engine.weapons.unlocked.M4 || engine.weapons.m4Ammo >= 100 || engine.player.cash < 120;
-  buyKatanaBtn.disabled = engine.weapons.unlocked.KATANA || engine.player.cash < 300;
-  buyMedkitBtn.disabled = engine.player.hp >= 100 || engine.player.cash < 80;
-}
-
-engine.onOpenShop = () => {
-  refreshShopModal();
-  shopModal.classList.remove('hidden');
+// Ammu-Vice Weapon Shop Modal (Lazy-loaded ONLY when stepping inside a shop circle)
+engine.onOpenShop = async (shop) => {
+  const { openShopModal } = await import('./ShopUI.js');
+  openShopModal(shop, engine, refreshWeaponDrawer);
 };
-
-shopCloseBtn.addEventListener('click', () => {
-  shopModal.classList.add('hidden');
-});
-
-buyM4Btn.addEventListener('click', () => {
-  if (!engine.weapons.unlocked.M4 && engine.player.spendCash(450)) {
-    engine.weapons.unlockM4(100);
-    engine.selectWeapon('M4');
-    refreshShopModal();
-    refreshWeaponDrawer();
-    engine.showToast('VICE M4 EQUIPPED (100 BULLETS)');
-  }
-});
-
-buyAmmoBtn.addEventListener('click', () => {
-  if (engine.weapons.unlocked.M4 && engine.player.spendCash(120)) {
-    engine.weapons.addM4Ammo(50);
-    refreshShopModal();
-    refreshWeaponDrawer();
-    engine.showToast('M4 AMMO REFILLED!');
-  }
-});
-
-buyKatanaBtn.addEventListener('click', () => {
-  if (!engine.weapons.unlocked.KATANA && engine.player.spendCash(300)) {
-    engine.weapons.unlockKatana();
-    engine.selectWeapon('KATANA');
-    refreshShopModal();
-    refreshWeaponDrawer();
-    engine.showToast('KATANA EQUIPPED!');
-  }
-});
-
-buyMedkitBtn.addEventListener('click', () => {
-  if (engine.player.hp < 100 && engine.player.spendCash(80)) {
-    engine.player.hp = Math.min(100, engine.player.hp + 50);
-    refreshShopModal();
-    engine.showToast('HEALTH +50');
-  }
-});
 
 // Fullscreen Interactive Map (Tap Minimap or Press M) + Tap-to-GPS
 function toggleFullMap(forceState) {

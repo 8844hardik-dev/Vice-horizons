@@ -24,7 +24,8 @@ export class PlayerController {
     this.heldProps = {
       PISTOL: buildWeaponPropMesh('PISTOL'),
       M4: buildWeaponPropMesh('M4'),
-      KATANA: buildWeaponPropMesh('KATANA')
+      KATANA: buildWeaponPropMesh('KATANA'),
+      CLAW: buildWeaponPropMesh('CLAW')
     };
     for (const prop of Object.values(this.heldProps)) {
       prop.position.set(0, -0.26, 0.04);
@@ -49,6 +50,7 @@ export class PlayerController {
     this.cameraPitch = 0.24;
     this.cameraDist = 7.0;
     this.cameraMode = '3RD';
+    this.isAimWeapon = false;
 
     this.inVehicle = null;
     this.ridingRemote = null;
@@ -73,6 +75,15 @@ export class PlayerController {
 
     this.onMeleeHit = null; // (origin, fwdDir, spec)
     this.onShootHit = null; // (rayOrigin, rayDir, spec)
+    this.onClawShoot = null; // (rayOrigin, rayDir, spec)
+
+    this.grapple = null;
+    const ropeGeo = new THREE.CylinderGeometry(0.03, 0.03, 1, 5);
+    ropeGeo.rotateX(Math.PI * 0.5);
+    const ropeMat = new THREE.MeshBasicMaterial({ color: '#2ce8f5' });
+    this._ropeMesh = new THREE.Mesh(ropeGeo, ropeMat);
+    this._ropeMesh.visible = false;
+    scene.add(this._ropeMesh);
 
     this._jumpCooldown = 0;
     this._isDragging = false;
@@ -85,6 +96,7 @@ export class PlayerController {
     for (const [id, prop] of Object.entries(this.heldProps)) {
       prop.visible = id === weaponId;
     }
+    this.isAimWeapon = weaponId === 'PISTOL' || weaponId === 'M4' || weaponId === 'CLAW';
   }
 
   addCash(amount) {
@@ -150,10 +162,21 @@ export class PlayerController {
           ? camera.position.clone()
           : new THREE.Vector3(this.position.x, this.position.y + 1.45, this.position.z);
 
-      if (this.onShootHit) {
+      if (spec.id === 'CLAW') {
+        if (this.onClawShoot) this.onClawShoot(rayOrigin, rayDir, spec);
+      } else if (this.onShootHit) {
         this.onShootHit(rayOrigin, rayDir, spec);
       }
     }
+  }
+
+  startGrapple(targetPoint) {
+    this.grapple = { target: targetPoint.clone(), timer: 2.8 };
+  }
+
+  stopGrapple() {
+    this.grapple = null;
+    if (this._ropeMesh) this._ropeMesh.visible = false;
   }
 
   bindInput(domElement) {
@@ -177,14 +200,18 @@ export class PlayerController {
     window.addEventListener('mousemove', (e) => {
       if (document.pointerLockElement === domElement) {
         this.cameraYaw -= e.movementX * 0.0025;
-        this.cameraPitch = THREE.MathUtils.clamp(this.cameraPitch + e.movementY * 0.002, -0.35, 1.1);
+        const minP = this.isAimWeapon ? -1.35 : -0.35;
+        const maxP = this.isAimWeapon ? 1.35 : 1.1;
+        this.cameraPitch = THREE.MathUtils.clamp(this.cameraPitch + e.movementY * 0.002, minP, maxP);
       } else if (this._isDragging) {
         const dx = e.clientX - this._lastMouse.x;
         const dy = e.clientY - this._lastMouse.y;
         this._lastMouse.x = e.clientX;
         this._lastMouse.y = e.clientY;
         this.cameraYaw -= dx * 0.005;
-        this.cameraPitch = THREE.MathUtils.clamp(this.cameraPitch + dy * 0.004, -0.35, 1.1);
+        const minP = this.isAimWeapon ? -1.35 : -0.35;
+        const maxP = this.isAimWeapon ? 1.35 : 1.1;
+        this.cameraPitch = THREE.MathUtils.clamp(this.cameraPitch + dy * 0.004, minP, maxP);
       }
     });
 
@@ -210,7 +237,9 @@ export class PlayerController {
             this._lastTouch.x = t.clientX;
             this._lastTouch.y = t.clientY;
             this.cameraYaw -= dx * 0.006;
-            this.cameraPitch = THREE.MathUtils.clamp(this.cameraPitch + dy * 0.005, -0.35, 1.1);
+            const minP = this.isAimWeapon ? -1.35 : -0.35;
+            const maxP = this.isAimWeapon ? 1.35 : 1.1;
+            this.cameraPitch = THREE.MathUtils.clamp(this.cameraPitch + dy * 0.005, minP, maxP);
           }
         }
       },
@@ -229,6 +258,7 @@ export class PlayerController {
   }
 
   enterVehicle(vehicle) {
+    this.stopGrapple();
     this.ridingRemote = null;
     this.inVehicle = vehicle;
     this.mesh.visible = false;
@@ -332,12 +362,39 @@ export class PlayerController {
 
     const pos = this.body.translation();
     const wantJump = this.touchJump || this.keys.has('Space');
-    if (wantJump && this._jumpCooldown <= 0 && pos.y < 1.25) {
-      vy = 8.2;
-      this._jumpCooldown = 0.45;
-    }
 
-    this.body.setLinvel({ x: vx, y: vy, z: vz }, true);
+    if (this.grapple) {
+      this.grapple.timer -= dt;
+      const handOrigin = new THREE.Vector3(pos.x, pos.y + 0.35, pos.z);
+      const toTarget = new THREE.Vector3().subVectors(this.grapple.target, handOrigin);
+      const dist = toTarget.length();
+      if (dist < 3.4 || this.grapple.timer <= 0 || wantJump) {
+        this.stopGrapple();
+        if (wantJump) {
+          this.body.setLinvel({ x: vx, y: 8.5, z: vz }, true);
+          this._jumpCooldown = 0.45;
+        }
+      } else {
+        const dir = toTarget.divideScalar(dist);
+        const pullSpeed = 28;
+        this.body.setLinvel(
+          { x: dir.x * pullSpeed, y: dir.y * pullSpeed + 2.4, z: dir.z * pullSpeed },
+          true
+        );
+        this.yaw = Math.atan2(dir.x, dir.z);
+        this.shootPoseTimer = 0.12;
+        this._ropeMesh.visible = true;
+        this._ropeMesh.position.copy(handOrigin).lerp(this.grapple.target, 0.5);
+        this._ropeMesh.scale.set(1, 1, dist);
+        this._ropeMesh.lookAt(this.grapple.target);
+      }
+    } else {
+      if (wantJump && this._jumpCooldown <= 0 && pos.y < 1.25) {
+        vy = 8.2;
+        this._jumpCooldown = 0.45;
+      }
+      this.body.setLinvel({ x: vx, y: vy, z: vz }, true);
+    }
 
     const lim = WORLD_CONFIG.BORDER_LIMIT - 2;
     if (Math.abs(pos.x) > lim || Math.abs(pos.z) > lim) {
@@ -385,15 +442,45 @@ export class PlayerController {
   }
 
   _updateFootCamera(camera) {
+    const lookDir = new THREE.Vector3(
+      -Math.sin(this.cameraYaw) * Math.cos(this.cameraPitch),
+      -Math.sin(this.cameraPitch),
+      -Math.cos(this.cameraYaw) * Math.cos(this.cameraPitch)
+    );
+
     if (this.cameraMode === '1ST') {
       const eye = new THREE.Vector3(this.position.x, this.position.y + 1.62, this.position.z);
       camera.position.copy(eye);
-      const lookDir = new THREE.Vector3(
-        -Math.sin(this.cameraYaw) * Math.cos(this.cameraPitch),
-        -Math.sin(this.cameraPitch),
-        -Math.cos(this.cameraYaw) * Math.cos(this.cameraPitch)
-      );
-      camera.lookAt(eye.clone().add(lookDir.multiplyScalar(10)));
+      camera.lookAt(eye.clone().add(lookDir.multiplyScalar(12)));
+      return;
+    }
+
+    if (this.isAimWeapon) {
+      // Over-the-right-shoulder GTA aim camera: crosshair stays clear of the player body
+      const rightX = Math.cos(this.cameraYaw);
+      const rightZ = -Math.sin(this.cameraYaw);
+      const shoulder = 0.88;
+      const dist = 4.6;
+      const pivotX = this.position.x + rightX * shoulder;
+      const pivotY = this.position.y + 1.68;
+      const pivotZ = this.position.z + rightZ * shoulder;
+
+      const camX = pivotX - lookDir.x * dist;
+      const camY = Math.max(0.65, pivotY - lookDir.y * dist);
+      const camZ = pivotZ - lookDir.z * dist;
+
+      camera.position.lerp(new THREE.Vector3(camX, camY, camZ), 0.24);
+      camera.lookAt(pivotX + lookDir.x * 26, pivotY + lookDir.y * 26, pivotZ + lookDir.z * 26);
+
+      // Keep character facing aim direction when idle
+      if (this.horizSpeed < 0.2 && !this.grapple) {
+        const aimYaw = Math.atan2(lookDir.x, lookDir.z);
+        let diff = aimYaw - this.yaw;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        this.yaw += diff * 0.2;
+        this.mesh.rotation.y = this.yaw;
+      }
       return;
     }
 

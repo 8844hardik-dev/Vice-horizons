@@ -72,6 +72,7 @@ export class GameEngine {
     this.toastTimer = 0;
     this.onOpenShop = null;
 
+    this._raycaster = new THREE.Raycaster();
     this._lastTime = performance.now();
     this._fpsAccum = 0;
     this._fpsFrames = 0;
@@ -155,6 +156,59 @@ export class GameEngine {
 
       if (remoteRes && this.network.connected) {
         this.network.sendHit(remoteRes.id, remoteRes.damage, remoteRes.knockX, remoteRes.knockZ);
+      }
+    };
+
+    this.player.onClawShoot = (rayOrigin, rayDir, spec) => {
+      const npcHit = this.npcs.raycastNPC(rayOrigin, rayDir, spec.range);
+      const carHit = this.vehicles.raycastVehicle(rayOrigin, rayDir, spec.range);
+
+      this._raycaster.set(rayOrigin, rayDir);
+      this._raycaster.far = spec.range;
+      const chunkGroups = [];
+      for (const c of this.chunkStreamer.activeChunks.values()) chunkGroups.push(c.group);
+      const hits = this._raycaster.intersectObjects(chunkGroups, true);
+      const bHit = hits.find((h) => h.point.y >= 1.2) || null;
+
+      let bestType = null;
+      let bestDist = spec.range + 1;
+      if (npcHit && npcHit.dist < bestDist) {
+        bestType = 'npc';
+        bestDist = npcHit.dist;
+      }
+      if (carHit && carHit.dist < bestDist) {
+        bestType = 'car';
+        bestDist = carHit.dist;
+      }
+      if (bHit && bHit.distance < bestDist) {
+        bestType = 'building';
+        bestDist = bHit.distance;
+      }
+
+      const muzzle = new THREE.Vector3(
+        this.player.position.x,
+        this.player.position.y + 1.38,
+        this.player.position.z
+      ).addScaledVector(rayDir, 0.55);
+
+      if (bestType === 'npc') {
+        this.player.stopGrapple();
+        this.npcs.pullByClaw(npcHit.npc, this.player.position);
+        this.weapons.spawnTracer(muzzle, npcHit.hitPos, '#2ce8f5', 0.035, 0.36);
+      } else if (bestType === 'car') {
+        this.player.stopGrapple();
+        this.vehicles.pullVehicleByClaw(carHit.vehicle, this.player.position);
+        this.weapons.spawnTracer(muzzle, carHit.hitPos, '#2ce8f5', 0.04, 0.38);
+      } else if (bestType === 'building') {
+        this.player.startGrapple(bHit.point);
+      } else {
+        this.weapons.spawnTracer(
+          muzzle,
+          rayOrigin.clone().addScaledVector(rayDir, spec.range * 0.55),
+          '#ff2a85',
+          0.025,
+          0.14
+        );
       }
     };
 
@@ -324,6 +378,7 @@ export class GameEngine {
       if (e.code === 'Digit2') this.selectWeapon('PISTOL');
       if (e.code === 'Digit3') this.selectWeapon('M4');
       if (e.code === 'Digit4') this.selectWeapon('KATANA');
+      if (e.code === 'Digit5') this.selectWeapon('CLAW');
       if (e.code === 'KeyP') this.ui.perfPanel.classList.toggle('hidden');
     });
   }
@@ -517,7 +572,7 @@ export class GameEngine {
       this.ui.passengerBar.classList.toggle('hidden', !isPassenger);
     }
 
-    const showCrosshair = !inCar && (spec.id === 'PISTOL' || spec.id === 'M4');
+    const showCrosshair = !inCar && (spec.id === 'PISTOL' || spec.id === 'M4' || spec.id === 'CLAW');
     if (this.ui.crosshair) {
       this.ui.crosshair.classList.toggle('hidden', !showCrosshair);
       this.ui.crosshair.classList.toggle('scoped', this.weapons.scoped);

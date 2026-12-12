@@ -243,6 +243,46 @@ export class VehicleManager {
     return true;
   }
 
+  raycastVehicle(origin, rayDir, maxRange = 110) {
+    let best = null;
+    let bestT = maxRange;
+    const hitPos = new THREE.Vector3();
+
+    for (const v of this.vehicles) {
+      if (v.driver) continue;
+      const vp = v.getPosition();
+      const tx = vp.x - origin.x;
+      const ty = vp.y + 0.3 - origin.y;
+      const tz = vp.z - origin.z;
+
+      const proj = tx * rayDir.x + ty * rayDir.y + tz * rayDir.z;
+      if (proj < 1.0 || proj > bestT) continue;
+
+      const cx = origin.x + rayDir.x * proj - vp.x;
+      const cy = origin.y + rayDir.y * proj - (vp.y + 0.3);
+      const cz = origin.z + rayDir.z * proj - vp.z;
+      if (cx * cx + cz * cz < 2.6 * 2.6 && Math.abs(cy) < 1.6) {
+        bestT = proj;
+        best = v;
+      }
+    }
+    if (!best) return null;
+    hitPos.copy(origin).addScaledVector(rayDir, bestT);
+    return { vehicle: best, dist: bestT, hitPos };
+  }
+
+  pullVehicleByClaw(vehicle, playerPos) {
+    const vp = vehicle.getPosition();
+    const dx = playerPos.x - vp.x;
+    const dz = playerPos.z - vp.z;
+    const dist = Math.hypot(dx, dz) || 1;
+    const speed = Math.min(30, Math.max(15, dist * 1.15));
+    vehicle.body.setLinvel(
+      { x: (dx / dist) * speed, y: 9.5, z: (dz / dist) * speed },
+      true
+    );
+  }
+
   findNearestVehicle(pos, maxDist = 4.8) {
     let best = null;
     let bestD2 = maxDist * maxDist;

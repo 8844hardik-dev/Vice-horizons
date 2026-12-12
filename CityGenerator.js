@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { WORLD_CONFIG } from '../config/worldConfig.js';
-import { createPRNG, hash2D } from '../utils/prng.js';
+import { WORLD_CONFIG } from './worldConfig.js';
+import { createPRNG, hash2D } from './prng.js';
 
 const PASTEL_PALETTE = [
   '#f4a2b8', // Art-deco flamingo pink

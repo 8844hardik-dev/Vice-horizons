@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { WORLD_CONFIG } from '../config/worldConfig.js';
+import { WORLD_CONFIG } from './worldConfig.js';
 
 /**
  * Renders sun-opposite projected flat ground silhouette/blob shadows

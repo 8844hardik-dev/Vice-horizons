@@ -1,14 +1,14 @@
 import * as THREE from 'three';
-import { WORLD_CONFIG } from '../config/worldConfig.js';
-import { PhysicsWorld } from '../physics/PhysicsWorld.js';
-import { SunsetAtmosphere } from '../rendering/SunsetAtmosphere.js';
-import { BlobShadows } from '../rendering/BlobShadows.js';
-import { PostProcessing } from '../rendering/PostProcessing.js';
-import { DynamicResolution } from '../rendering/DynamicResolution.js';
-import { ChunkStreamer } from '../world/ChunkStreamer.js';
-import { PlayerController } from '../entities/PlayerController.js';
-import { VehicleManager } from '../entities/VehicleManager.js';
-import { NPCManager } from '../entities/NPCManager.js';
+import { WORLD_CONFIG } from './worldConfig.js';
+import { PhysicsWorld } from './PhysicsWorld.js';
+import { SunsetAtmosphere } from './SunsetAtmosphere.js';
+import { BlobShadows } from './BlobShadows.js';
+import { PostProcessing } from './PostProcessing.js';
+import { DynamicResolution } from './DynamicResolution.js';
+import { ChunkStreamer } from './ChunkStreamer.js';
+import { PlayerController } from './PlayerController.js';
+import { VehicleManager } from './VehicleManager.js';
+import { NPCManager } from './NPCManager.js';
 
 export class GameEngine {
   constructor(canvas, ui) {

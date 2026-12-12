@@ -1,5 +1,5 @@
 import './style.css';
-import { GameEngine } from './core/GameEngine.js';
+import { GameEngine } from './GameEngine.js';
 
 const canvas = document.getElementById('game-canvas');
 const loadingOverlay = document.getElementById('loading-overlay');

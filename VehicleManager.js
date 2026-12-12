@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { WORLD_CONFIG } from '../config/worldConfig.js';
+import { WORLD_CONFIG } from './worldConfig.js';
 
 const CAR_COLORS = ['#ff2a85', '#2ce8f5', '#ffd166', '#ff6b35', '#f8f9fa'];
 

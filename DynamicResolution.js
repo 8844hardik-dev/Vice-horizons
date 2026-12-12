@@ -1,4 +1,4 @@
-import { WORLD_CONFIG } from '../config/worldConfig.js';
+import { WORLD_CONFIG } from './worldConfig.js';
 
 /**
  * Monitors rolling frame time and automatically scales render resolution

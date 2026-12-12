@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { WORLD_CONFIG } from '../config/worldConfig.js';
+import { WORLD_CONFIG } from './worldConfig.js';
 
 export class SunsetAtmosphere {
   constructor(scene) {

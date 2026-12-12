@@ -1,5 +1,5 @@
-import { WORLD_CONFIG } from '../config/worldConfig.js';
-import { disposeObject3D } from '../utils/dispose.js';
+import { WORLD_CONFIG } from './worldConfig.js';
+import { disposeObject3D } from './dispose.js';
 import { CityGenerator } from './CityGenerator.js';
 
 export class ChunkStreamer {

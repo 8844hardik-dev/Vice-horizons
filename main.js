@@ -35,6 +35,27 @@ const ui = {
   btnPunch
 };
 
+function requestFullscreenAndLandscape() {
+  const el = document.documentElement;
+  const req = el.requestFullscreen || el.webkitRequestFullscreen || el.msRequestFullscreen;
+  if (req && !document.fullscreenElement && !document.webkitFullscreenElement) {
+    try {
+      const p = req.call(el);
+      if (p && typeof p.then === 'function') {
+        p.then(() => {
+          if (screen.orientation && screen.orientation.lock) {
+            screen.orientation.lock('landscape').catch(() => {});
+          }
+        }).catch(() => {});
+      }
+    } catch {
+      // Ignore if browser blocks fullscreen
+    }
+  } else if (screen.orientation && screen.orientation.lock) {
+    screen.orientation.lock('landscape').catch(() => {});
+  }
+}
+
 let portraitBypassed = false;
 function checkOrientation() {
   const isTouchDevice = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
@@ -45,6 +66,7 @@ function checkOrientation() {
 rotateBypassBtn.addEventListener('click', () => {
   portraitBypassed = true;
   rotateOverlay.classList.add('hidden');
+  requestFullscreenAndLandscape();
 });
 window.addEventListener('resize', checkOrientation);
 window.addEventListener('orientationchange', checkOrientation);
@@ -66,18 +88,9 @@ engine
     console.error(err);
   });
 
-enterBtn.addEventListener('click', async () => {
-  // Attempt fullscreen + landscape lock on mobile browsers
-  try {
-    if (document.documentElement.requestFullscreen) {
-      await document.documentElement.requestFullscreen();
-    }
-    if (screen.orientation && screen.orientation.lock) {
-      await screen.orientation.lock('landscape');
-    }
-  } catch {
-    // Ignore if browser blocks orientation lock
-  }
+enterBtn.addEventListener('click', () => {
+  // Call synchronously inside user gesture so mobile/desktop browsers grant fullscreen immediately
+  requestFullscreenAndLandscape();
 
   loadingOverlay.classList.add('fade-out');
   hud.classList.remove('hidden');

@@ -12,6 +12,7 @@ const PASTEL_PALETTE = [
 ];
 
 const NEON_PALETTE = ['#ff2a85', '#2ce8f5', '#ffb703', '#ff5400'];
+const NEON_SIGNS = ['VICE', 'CLUB', 'OCEAN', 'HOTEL', 'SUNSET', 'PALM'];
 
 export function getDistrict(cx, cz) {
   if (cx >= 12) return 'OCEAN';
@@ -22,18 +23,169 @@ export function getDistrict(cx, cz) {
   return 'SUBURBS';
 }
 
+function markShared(resource) {
+  resource.userData = resource.userData || {};
+  resource.userData.shared = true;
+  return resource;
+}
+
 /**
- * Generates deterministic 100m x 100m Vice City chunks for either:
- * - Active 3x3 ring (detailed geometry, instanced palms/lights, neon, road markings, physics AABBs)
- * - Distant horizon ring (ultra-lightweight silhouette blocks, zero props/physics)
+ * Generates deterministic 100m x 100m Vice City chunks with shared procedural
+ * window grids, road markings, glowing neon signboards, and animated sunset ocean.
  */
 export class CityGenerator {
   constructor() {
-    // Shared unit geometries cloned/merged or instanced per chunk
-    this.palmTrunkGeo = new THREE.CylinderGeometry(0.18, 0.32, 6.5, 6);
-    this.palmCrownGeo = new THREE.ConeGeometry(2.3, 1.4, 6);
-    this.poleGeo = new THREE.CylinderGeometry(0.08, 0.12, 5.2, 5);
-    this.lampGeo = new THREE.BoxGeometry(0.45, 0.18, 0.7);
+    this.palmTrunkGeo = markShared(new THREE.CylinderGeometry(0.18, 0.32, 6.5, 6));
+    this.palmCrownGeo = markShared(new THREE.ConeGeometry(2.3, 1.4, 6));
+    this.poleGeo = markShared(new THREE.CylinderGeometry(0.08, 0.12, 5.2, 5));
+    this.lampGeo = markShared(new THREE.BoxGeometry(0.45, 0.18, 0.7));
+
+    // Shared lightweight procedural textures (1x in RAM)
+    this.windowTex = markShared(this._createWindowTexture());
+    this.roadTexX = markShared(this._createRoadTexture(false));
+    this.roadTexZ = markShared(this._createRoadTexture(true));
+    this.waterTex = markShared(this._createWaterTexture());
+
+    this.sharedRoadMatX = markShared(
+      new THREE.MeshStandardMaterial({ map: this.roadTexX, roughness: 0.85, metalness: 0.05 })
+    );
+    this.sharedRoadMatZ = markShared(
+      new THREE.MeshStandardMaterial({ map: this.roadTexZ, roughness: 0.85, metalness: 0.05 })
+    );
+    this.sharedWaterMat = markShared(
+      new THREE.MeshStandardMaterial({
+        color: '#1b6b84',
+        map: this.waterTex,
+        emissive: '#3a1a3d',
+        emissiveIntensity: 0.35,
+        roughness: 0.16,
+        metalness: 0.7
+      })
+    );
+
+    // Pre-built glowing neon sign materials
+    this.neonSignMats = NEON_SIGNS.map((label, idx) =>
+      markShared(
+        new THREE.MeshBasicMaterial({
+          map: markShared(this._createNeonSignTexture(label, NEON_PALETTE[idx % NEON_PALETTE.length]))
+        })
+      )
+    );
+  }
+
+  _createWindowTexture() {
+    const canvas = document.createElement('canvas');
+    canvas.width = 256;
+    canvas.height = 256;
+    const ctx = canvas.getContext('2d');
+
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, 256, 256);
+
+    const cols = 8;
+    const rows = 10;
+    const cw = 256 / cols;
+    const rh = 256 / rows;
+
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        const lit = (r * 7 + c * 13) % 5 === 0;
+        ctx.fillStyle = lit ? '#ffe6a3' : '#261e38';
+        ctx.fillRect(c * cw + 5, r * rh + 5, cw - 10, rh - 10);
+      }
+    }
+
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+  }
+
+  _createRoadTexture(vertical) {
+    const canvas = document.createElement('canvas');
+    canvas.width = 256;
+    canvas.height = 256;
+    const ctx = canvas.getContext('2d');
+
+    ctx.fillStyle = '#1e1b29';
+    ctx.fillRect(0, 0, 256, 256);
+
+    if (!vertical) {
+      // Dashed yellow center line
+      ctx.fillStyle = '#f4b942';
+      for (let x = 8; x < 256; x += 48) {
+        ctx.fillRect(x, 124, 26, 8);
+      }
+      // White edge lines
+      ctx.fillStyle = 'rgba(255,255,255,0.45)';
+      ctx.fillRect(0, 10, 256, 4);
+      ctx.fillRect(0, 242, 256, 4);
+    } else {
+      ctx.fillStyle = '#f4b942';
+      for (let y = 8; y < 256; y += 48) {
+        ctx.fillRect(124, y, 8, 26);
+      }
+      ctx.fillStyle = 'rgba(255,255,255,0.45)';
+      ctx.fillRect(10, 0, 4, 256);
+      ctx.fillRect(242, 0, 4, 256);
+    }
+
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    if (!vertical) tex.repeat.set(6, 1);
+    else tex.repeat.set(1, 6);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+  }
+
+  _createWaterTexture() {
+    const canvas = document.createElement('canvas');
+    canvas.width = 128;
+    canvas.height = 128;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#1d6f8a';
+    ctx.fillRect(0, 0, 128, 128);
+    ctx.fillStyle = 'rgba(255, 165, 120, 0.22)';
+    for (let y = 0; y < 128; y += 16) {
+      ctx.fillRect((y * 3) % 40, y, 64, 4);
+    }
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(4, 4);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+  }
+
+  _createNeonSignTexture(text, colorHex) {
+    const canvas = document.createElement('canvas');
+    canvas.width = 256;
+    canvas.height = 64;
+    const ctx = canvas.getContext('2d');
+
+    ctx.fillStyle = '#120720';
+    ctx.fillRect(0, 0, 256, 64);
+
+    ctx.strokeStyle = colorHex;
+    ctx.lineWidth = 5;
+    ctx.strokeRect(4, 4, 248, 56);
+
+    ctx.font = 'bold 34px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = colorHex;
+    ctx.fillText(text, 128, 34);
+
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+  }
+
+  updateOcean(dt) {
+    this.waterTex.offset.x = (this.waterTex.offset.x + dt * 0.04) % 1;
+    this.waterTex.offset.y = (this.waterTex.offset.y + dt * 0.025) % 1;
   }
 
   buildActiveChunk(cx, cz) {
@@ -54,22 +206,17 @@ export class CityGenerator {
     if (district === 'OCEAN') {
       const waterGeo = new THREE.PlaneGeometry(size, size);
       waterGeo.rotateX(-Math.PI / 2);
-      const waterMat = new THREE.MeshStandardMaterial({
-        color: '#184e68',
-        roughness: 0.18,
-        metalness: 0.65
-      });
-      const water = new THREE.Mesh(waterGeo, waterMat);
+      const water = new THREE.Mesh(waterGeo, this.sharedWaterMat);
       water.position.y = -0.25;
       water.receiveShadow = true;
       group.add(water);
       return { group, buildingBoxes, propShadows, district };
     }
 
-    // Ground / Asphalt base
+    // Ground / Sand / Concrete base
     const groundGeo = new THREE.PlaneGeometry(size, size);
     groundGeo.rotateX(-Math.PI / 2);
-    const groundColor = district === 'BEACH_STRIP' ? '#d9b88f' : '#262133';
+    const groundColor = district === 'BEACH_STRIP' ? '#dfb98b' : '#262133';
     const groundMat = new THREE.MeshStandardMaterial({
       color: groundColor,
       roughness: 0.92,
@@ -79,31 +226,27 @@ export class CityGenerator {
     ground.receiveShadow = true;
     group.add(ground);
 
-    // Cross-roads (14m wide roads along chunk edges)
-    const roadMat = new THREE.MeshStandardMaterial({
-      color: '#1e1b29',
-      roughness: 0.88
-    });
+    // Cross-roads with painted yellow centerlines & white edges
     const roadW = 14;
     const roadXGeo = new THREE.PlaneGeometry(size, roadW);
     roadXGeo.rotateX(-Math.PI / 2);
-    const roadX = new THREE.Mesh(roadXGeo, roadMat);
+    const roadX = new THREE.Mesh(roadXGeo, this.sharedRoadMatX);
     roadX.position.set(0, 0.015, -size * 0.5 + roadW * 0.5);
     roadX.receiveShadow = true;
     group.add(roadX);
 
     const roadZGeo = new THREE.PlaneGeometry(roadW, size);
     roadZGeo.rotateX(-Math.PI / 2);
-    const roadZ = new THREE.Mesh(roadZGeo, roadMat);
+    const roadZ = new THREE.Mesh(roadZGeo, this.sharedRoadMatZ);
     roadZ.position.set(-size * 0.5 + roadW * 0.5, 0.016, 0);
     roadZ.receiveShadow = true;
     group.add(roadZ);
 
-    // Sidewalk block inside the road loop
+    // Sidewalk block inside road loop
     const padSize = size - roadW - 4;
     const padGeo = new THREE.BoxGeometry(padSize, 0.18, padSize);
     const padMat = new THREE.MeshStandardMaterial({
-      color: district === 'BEACH_STRIP' ? '#cbb292' : '#4a4259',
+      color: district === 'BEACH_STRIP' ? '#d4b895' : '#4a4259',
       roughness: 0.9
     });
     const pad = new THREE.Mesh(padGeo, padMat);
@@ -111,7 +254,7 @@ export class CityGenerator {
     pad.receiveShadow = true;
     group.add(pad);
 
-    // Buildings inside the city block
+    // Buildings with shared window-grid texture + neon trims & signs
     const bCount = district === 'DOWNTOWN' ? 4 : district === 'BEACH_STRIP' ? 2 : 3;
     const slots = [
       { ox: -16, oz: -16 },
@@ -137,15 +280,16 @@ export class CityGenerator {
       const bGeo = new THREE.BoxGeometry(w, h, d);
       const bMat = new THREE.MeshStandardMaterial({
         color: colorHex,
-        roughness: 0.72,
-        metalness: 0.1
+        map: this.windowTex,
+        roughness: 0.68,
+        metalness: 0.12
       });
       const bMesh = new THREE.Mesh(bGeo, bMat);
       bMesh.position.set(bx, h * 0.5 + 0.18, bz);
       bMesh.receiveShadow = true;
       group.add(bMesh);
 
-      // Rooftop / facade neon accent strip for Vice City sunset glow
+      // Rooftop neon trim
       if (rand() > 0.25) {
         const neonHex = NEON_PALETTE[Math.floor(rand() * NEON_PALETTE.length)];
         let nMat = neonMatCache.get(neonHex);
@@ -159,6 +303,16 @@ export class CityGenerator {
         group.add(trim);
       }
 
+      // Glowing Art-Deco Neon Signboard on Downtown & Beach Strip facades
+      if ((district === 'DOWNTOWN' || district === 'BEACH_STRIP') && rand() > 0.35) {
+        const signMat = this.neonSignMats[Math.floor(rand() * this.neonSignMats.length)];
+        const signGeo = new THREE.PlaneGeometry(Math.min(w * 0.65, 11), 2.8);
+        const sign = new THREE.Mesh(signGeo, signMat);
+        sign.position.set(bx, Math.min(h * 0.72, 16), bz - d * 0.5 - 0.12);
+        sign.rotation.y = Math.PI;
+        group.add(sign);
+      }
+
       buildingBoxes.push({
         x: worldX + bx,
         z: worldZ + bz,
@@ -168,7 +322,7 @@ export class CityGenerator {
       });
     }
 
-    // Instanced Palm Trees along sidewalk perimeter
+    // Instanced Palm Trees
     const palmCount = district === 'BEACH_STRIP' ? 8 : 5;
     const trunkMat = new THREE.MeshStandardMaterial({ color: '#5c4033', roughness: 0.9 });
     const crownMat = new THREE.MeshStandardMaterial({ color: '#2b7a4b', roughness: 0.8 });
@@ -199,7 +353,7 @@ export class CityGenerator {
     crowns.instanceMatrix.needsUpdate = true;
     group.add(trunks, crowns);
 
-    // Instanced Streetlights along road edge
+    // Instanced Streetlights
     const lightCount = 4;
     const poleMat = new THREE.MeshStandardMaterial({ color: '#2f293d', metalness: 0.5, roughness: 0.5 });
     const bulbMat = new THREE.MeshBasicMaterial({ color: '#ffd996' });
@@ -226,9 +380,6 @@ export class CityGenerator {
     return { group, buildingBoxes, propShadows, district };
   }
 
-  /**
-   * Distant Horizons-style lightweight silhouette chunk (no physics, no props, fog-blended).
-   */
   buildHorizonChunk(cx, cz) {
     const size = WORLD_CONFIG.CHUNK_SIZE;
     const worldX = cx * size;
@@ -281,5 +432,16 @@ export class CityGenerator {
     this.palmCrownGeo.dispose();
     this.poleGeo.dispose();
     this.lampGeo.dispose();
+    this.windowTex.dispose();
+    this.roadTexX.dispose();
+    this.roadTexZ.dispose();
+    this.waterTex.dispose();
+    this.sharedRoadMatX.dispose();
+    this.sharedRoadMatZ.dispose();
+    this.sharedWaterMat.dispose();
+    for (const m of this.neonSignMats) {
+      m.map.dispose();
+      m.dispose();
+    }
   }
 }

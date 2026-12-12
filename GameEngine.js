@@ -147,7 +147,7 @@ export class GameEngine {
     if (!this.paused) {
       this.physicsWorld.step(dt);
       this.player.update(dt, this.camera);
-      this.chunkStreamer.update(this.player.position);
+      this.chunkStreamer.update(this.player.position, dt);
       this.atmosphere.update(this.player.position);
 
       this.blobShadows.beginFrame();

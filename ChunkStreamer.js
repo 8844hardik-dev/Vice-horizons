@@ -8,9 +8,7 @@ export class ChunkStreamer {
     this.physicsWorld = physicsWorld;
     this.generator = new CityGenerator();
 
-    // Map<key, { cx, cz, group, propShadows, district }>
     this.activeChunks = new Map();
-    // Map<key, THREE.Group>
     this.horizonChunks = new Map();
 
     this.currentChunkX = null;
@@ -34,9 +32,6 @@ export class ChunkStreamer {
     return `${cx},${cz}`;
   }
 
-  /**
-   * Synchronously builds the starting 3x3 active ring + horizon ring during loading screen.
-   */
   preloadAround(x, z, onProgress) {
     const { cx, cz } = ChunkStreamer.worldToChunk(x, z);
     this.currentChunkX = cx;
@@ -53,7 +48,9 @@ export class ChunkStreamer {
     }
   }
 
-  update(playerPos) {
+  update(playerPos, dt = 0.016) {
+    this.generator.updateOcean(dt);
+
     const { cx, cz } = ChunkStreamer.worldToChunk(playerPos.x, playerPos.z);
     if (cx !== this.currentChunkX || cz !== this.currentChunkZ) {
       this.currentChunkX = cx;
@@ -61,7 +58,6 @@ export class ChunkStreamer {
       this._reconcileRings(cx, cz);
     }
 
-    // Time-slice chunk builds so streaming never causes frame spikes
     let built = 0;
     while (this.buildQueue.length > 0 && built < WORLD_CONFIG.MAX_CHUNKS_PER_FRAME) {
       const task = this.buildQueue.shift();
@@ -92,7 +88,6 @@ export class ChunkStreamer {
       }
     }
 
-    // Unload active chunks that left the 3x3 ring (dispose GPU + Rapier bodies)
     for (const [key, data] of this.activeChunks.entries()) {
       if (!desiredActive.has(key)) {
         disposeObject3D(data.group);
@@ -101,7 +96,6 @@ export class ChunkStreamer {
       }
     }
 
-    // Unload horizon chunks that left the outer ring or entered active ring
     for (const [key, group] of this.horizonChunks.entries()) {
       if (!desiredHorizon.has(key)) {
         disposeObject3D(group);
@@ -109,7 +103,6 @@ export class ChunkStreamer {
       }
     }
 
-    // Rebuild queue prioritizing active chunks closest to player
     this.buildQueue.length = 0;
     for (const key of desiredActive) {
       if (!this.activeChunks.has(key)) {
@@ -155,9 +148,6 @@ export class ChunkStreamer {
     }
   }
 
-  /**
-   * Feeds nearby static prop shadow casters (palm trees) into BlobShadows.
-   */
   collectPropShadows(blobShadows) {
     for (const chunk of this.activeChunks.values()) {
       for (const p of chunk.propShadows) {

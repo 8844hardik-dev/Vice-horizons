@@ -1,6 +1,7 @@
 /**
  * Recursively disposes Three.js geometries, materials, and textures
- * on an unloaded chunk or entity group to prevent GPU/RAM leaks.
+ * on an unloaded chunk or entity group to prevent GPU/RAM leaks,
+ * while skipping resources marked with userData.shared = true.
  */
 const TEXTURE_KEYS = [
   'map',
@@ -16,10 +17,10 @@ const TEXTURE_KEYS = [
 ];
 
 export function disposeMaterial(material) {
-  if (!material) return;
+  if (!material || material.userData?.shared) return;
   for (const key of TEXTURE_KEYS) {
     const tex = material[key];
-    if (tex && typeof tex.dispose === 'function') {
+    if (tex && !tex.userData?.shared && typeof tex.dispose === 'function') {
       tex.dispose();
     }
   }
@@ -32,7 +33,7 @@ export function disposeObject3D(root) {
   if (!root) return;
 
   root.traverse((obj) => {
-    if (obj.geometry && typeof obj.geometry.dispose === 'function') {
+    if (obj.geometry && !obj.geometry.userData?.shared && typeof obj.geometry.dispose === 'function') {
       obj.geometry.dispose();
     }
     if (obj.material) {

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { WORLD_CONFIG } from './worldConfig.js';
 import { createHumanRig, animateHumanWalk } from './HumanRig.js';
+import { buildWeaponPropMesh } from './WeaponSystem.js';
 
 const SHIRT_COLORS = ['#ff6b9d', '#ffe066', '#72efdd', '#c77dff', '#ffffff', '#ff8c42'];
 
@@ -32,10 +33,12 @@ export class NPCManager {
     this.npcs = [];
     this.onKillNPC = null;
     this.onHitPlayer = null; // callback(damage)
+    this.onNpcShoot = null;  // callback(fromVec3, toVec3)
 
     for (let i = 0; i < WORLD_CONFIG.MAX_NPCS; i++) {
       const shirtColor = SHIRT_COLORS[i % SHIRT_COLORS.length];
-      const npc = this._createNPC(shirtColor, false);
+      const hasPistol = i % 7 === 3; // ~14% rare armed NPCs
+      const npc = this._createNPC(shirtColor, false, hasPistol);
 
       const cx = (i % 3) - 1;
       const cz = (Math.floor(i / 3) % 3) - 1;
@@ -50,7 +53,7 @@ export class NPCManager {
     }
   }
 
-  _createNPC(shirtColor, isCop = false) {
+  _createNPC(shirtColor, isCop = false, hasPistol = false) {
     const rigObj = createHumanRig({
       shirtColor: isCop ? '#1d4ed8' : shirtColor,
       pantsColor: isCop ? '#0f172a' : '#2b2d42',
@@ -58,6 +61,14 @@ export class NPCManager {
       isCop,
       castShadow: false
     });
+
+    if (hasPistol || isCop) {
+      const gun = buildWeaponPropMesh('PISTOL');
+      gun.position.set(0, -0.26, 0.04);
+      gun.rotation.x = Math.PI * 0.5;
+      rigObj.parts.rightElbow.add(gun);
+    }
+
     this.scene.add(rigObj.root);
 
     return {
@@ -75,6 +86,7 @@ export class NPCManager {
       attackCooldown: 0,
       hostile: isCop,
       isCop,
+      hasPistol: hasPistol || isCop,
       knockVel: new THREE.Vector3()
     };
   }
@@ -95,25 +107,29 @@ export class NPCManager {
     target.mesh.position.set(x, 0, z);
   }
 
-  spawnCopNear(playerPos) {
+  spawnCopAt(x, z) {
     const existingCops = this.npcs.filter((n) => n.isCop && !n.dead).length;
-    if (existingCops >= 2) return;
+    if (existingCops >= 4) return;
 
     let cop = this.npcs.find((n) => n.isCop && n.dead);
     if (!cop) {
-      cop = this._createNPC('#1d4ed8', true);
+      cop = this._createNPC('#1d4ed8', true, true);
       this.npcs.push(cop);
     }
-    const ang = Math.random() * Math.PI * 2;
-    const pos = snapToSidewalk(playerPos.x + Math.cos(ang) * 28, playerPos.z + Math.sin(ang) * 28);
     cop.dead = false;
     cop.hp = 120;
     cop.hostile = true;
     cop.hitTimer = 0;
-    cop.attackCooldown = 0.5;
+    cop.attackCooldown = 0.4;
     cop.parts.rig.rotation.set(0, 0, 0);
     cop.mesh.visible = true;
-    cop.mesh.position.set(pos.x, 0, pos.z);
+    cop.mesh.position.set(x, 0, z);
+  }
+
+  spawnCopNear(playerPos) {
+    const ang = Math.random() * Math.PI * 2;
+    const pos = snapToSidewalk(playerPos.x + Math.cos(ang) * 28, playerPos.z + Math.sin(ang) * 28);
+    this.spawnCopAt(pos.x, pos.z);
   }
 
   clearCops() {
@@ -127,10 +143,25 @@ export class NPCManager {
     }
   }
 
-  /**
-   * 18 dmg per punch -> 5 punches leaves NPC at 10 HP, >5 punches (6th) kills NPC.
-   */
-  tryHit(origin, fwdDir, range = 2.6) {
+  _applyDamageToNPC(npc, origin, damage, cause) {
+    const awayX = npc.mesh.position.x - origin.x;
+    const awayZ = npc.mesh.position.z - origin.z;
+    const len = Math.hypot(awayX, awayZ) || 1;
+    npc.knockVel.set((awayX / len) * 8.5, 0, (awayZ / len) * 8.5);
+    npc.hitTimer = 0.36;
+    npc.hp -= damage;
+    npc.hostile = true;
+
+    if (npc.hp <= 0) {
+      npc.dead = true;
+      npc.deadTimer = 4.0;
+      if (this.onKillNPC) this.onKillNPC(npc, cause);
+    } else if (npc.isCop && this.onKillNPC) {
+      this.onKillNPC(npc, 'cop_hit');
+    }
+  }
+
+  tryHit(origin, fwdDir, range = 2.6, damage = 18, cause = 'punch') {
     let best = null;
     let bestD2 = range * range;
     for (const npc of this.npcs) {
@@ -148,24 +179,43 @@ export class NPCManager {
     }
 
     if (best) {
-      const awayX = best.mesh.position.x - origin.x;
-      const awayZ = best.mesh.position.z - origin.z;
-      const len = Math.hypot(awayX, awayZ) || 1;
-      best.knockVel.set((awayX / len) * 8.5, 0, (awayZ / len) * 8.5);
-      best.hitTimer = 0.42;
-      best.hp -= 18;
-      best.hostile = true; // Fights back ONLY when punched
-
-      if (best.hp <= 0) {
-        best.dead = true;
-        best.deadTimer = 4.0;
-        if (this.onKillNPC) this.onKillNPC(best, 'punch');
-      } else if (best.isCop && this.onKillNPC) {
-        this.onKillNPC(best, 'cop_hit');
-      }
-      return true;
+      this._applyDamageToNPC(best, origin, damage, cause);
+      return best;
     }
-    return false;
+    return null;
+  }
+
+  tryShootHit(origin, rayDir, maxRange, damage, cause = 'gun') {
+    let best = null;
+    let bestT = maxRange;
+    const hitPos = new THREE.Vector3();
+
+    for (const npc of this.npcs) {
+      if (npc.dead) continue;
+      // Target torso center at y + 1.1
+      const tx = npc.mesh.position.x - origin.x;
+      const ty = npc.mesh.position.y + 1.1 - origin.y;
+      const tz = npc.mesh.position.z - origin.z;
+
+      const proj = tx * rayDir.x + ty * rayDir.y + tz * rayDir.z;
+      if (proj < 0.5 || proj > bestT) continue;
+
+      const cx = origin.x + rayDir.x * proj - npc.mesh.position.x;
+      const cy = origin.y + rayDir.y * proj - (npc.mesh.position.y + 1.1);
+      const cz = origin.z + rayDir.z * proj - npc.mesh.position.z;
+      // Capsule-like tolerance radius ~0.85m horizontal, 1.05m vertical
+      if (cx * cx + cz * cz < 0.85 * 0.85 && Math.abs(cy) < 1.1) {
+        bestT = proj;
+        best = npc;
+      }
+    }
+
+    if (best) {
+      hitPos.copy(origin).addScaledVector(rayDir, bestT);
+      this._applyDamageToNPC(best, origin, damage, cause);
+      return { npc: best, hitPos };
+    }
+    return null;
   }
 
   update(dt, playerPos, vehicles, blobShadows) {
@@ -222,7 +272,7 @@ export class NPCManager {
         npc.mesh.position.x += npc.knockVel.x * dt;
         npc.mesh.position.z += npc.knockVel.z * dt;
         npc.knockVel.multiplyScalar(Math.max(0, 1 - dt * 6));
-        npc.parts.rig.rotation.x = -Math.sin((npc.hitTimer / 0.42) * Math.PI) * 0.42;
+        npc.parts.rig.rotation.x = -Math.sin((npc.hitTimer / 0.36) * Math.PI) * 0.42;
       } else if (npc.hostile) {
         const dx = playerPos.x - npc.mesh.position.x;
         const dz = playerPos.z - npc.mesh.position.z;
@@ -230,7 +280,23 @@ export class NPCManager {
         npc.dir.set(dx / dist, 0, dz / dist);
         npc.mesh.rotation.y = Math.atan2(npc.dir.x, npc.dir.z);
 
-        if (dist > 1.7) {
+        // Armed NPCs or Cops can shoot at medium range if not in melee range
+        if (npc.hasPistol && dist > 3.5 && dist < 24) {
+          const chaseSpeed = npc.isCop ? 4.4 : 3.2;
+          npc.mesh.position.x += npc.dir.x * chaseSpeed * dt;
+          npc.mesh.position.z += npc.dir.z * chaseSpeed * dt;
+          animateHumanWalk(npc.parts, dt, chaseSpeed, false, npc);
+          npc.parts.rightArm.rotation.x = -1.45;
+          if (npc.attackCooldown <= 0) {
+            npc.attackCooldown = npc.isCop ? 1.15 : 1.45;
+            if (this.onNpcShoot) {
+              const from = new THREE.Vector3(npc.mesh.position.x, 1.35, npc.mesh.position.z);
+              const to = new THREE.Vector3(playerPos.x, playerPos.y + 1.1, playerPos.z);
+              this.onNpcShoot(from, to);
+            }
+            if (this.onHitPlayer) this.onHitPlayer(10); // 10 hits = 100 dmg
+          }
+        } else if (dist > 1.7) {
           const chaseSpeed = npc.isCop ? 5.6 : 4.8;
           npc.mesh.position.x += npc.dir.x * chaseSpeed * dt;
           npc.mesh.position.z += npc.dir.z * chaseSpeed * dt;
@@ -241,7 +307,7 @@ export class NPCManager {
           npc.parts.rightArm.rotation.x = -Math.abs(Math.sin(npc.punchTimer)) * 1.65;
           if (npc.attackCooldown <= 0) {
             npc.attackCooldown = 0.85;
-            if (this.onHitPlayer) this.onHitPlayer(20); // 5 NPC punches = 100 dmg (WASTED)
+            if (this.onHitPlayer) this.onHitPlayer(10); // 10 hits = 100 dmg (WASTED)
           }
         }
       } else {

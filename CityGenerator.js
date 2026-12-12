@@ -100,19 +100,19 @@ export class CityGenerator {
     canvas.width = 256;
     canvas.height = 256;
     const ctx = canvas.getContext('2d');
-    ctx.fillStyle = '#1e1b29';
+    ctx.fillStyle = '#38344a';
     ctx.fillRect(0, 0, 256, 256);
 
     if (!vertical) {
-      ctx.fillStyle = '#f4b942';
+      ctx.fillStyle = '#ffd166';
       for (let x = 8; x < 256; x += 48) ctx.fillRect(x, 124, 26, 8);
-      ctx.fillStyle = 'rgba(255,255,255,0.45)';
+      ctx.fillStyle = 'rgba(255,255,255,0.72)';
       ctx.fillRect(0, 10, 256, 4);
       ctx.fillRect(0, 242, 256, 4);
     } else {
-      ctx.fillStyle = '#f4b942';
+      ctx.fillStyle = '#ffd166';
       for (let y = 8; y < 256; y += 48) ctx.fillRect(124, y, 8, 26);
-      ctx.fillStyle = 'rgba(255,255,255,0.45)';
+      ctx.fillStyle = 'rgba(255,255,255,0.72)';
       ctx.fillRect(10, 0, 4, 256);
       ctx.fillRect(242, 0, 4, 256);
     }
@@ -196,7 +196,7 @@ export class CityGenerator {
 
     const groundGeo = new THREE.PlaneGeometry(size, size);
     groundGeo.rotateX(-Math.PI / 2);
-    const groundColor = district === 'BEACH_STRIP' ? '#dfb98b' : '#262133';
+    const groundColor = district === 'BEACH_STRIP' ? '#e8c499' : '#3a334d';
     const groundMat = new THREE.MeshStandardMaterial({
       color: groundColor,
       roughness: 0.92,
@@ -224,7 +224,7 @@ export class CityGenerator {
     const padSize = size - roadW - 4;
     const padGeo = new THREE.BoxGeometry(padSize, 0.18, padSize);
     const padMat = new THREE.MeshStandardMaterial({
-      color: district === 'BEACH_STRIP' ? '#d4b895' : '#4a4259',
+      color: district === 'BEACH_STRIP' ? '#dfc3a0' : '#695f82',
       roughness: 0.9
     });
     const pad = new THREE.Mesh(padGeo, padMat);

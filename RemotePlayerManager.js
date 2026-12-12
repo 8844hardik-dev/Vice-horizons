@@ -37,12 +37,11 @@ function createNametagSprite(name) {
 
 /**
  * Manages remote multiplayer players (max 4 others in a 5-player room):
- * smooth interpolation, HumanRig animations, floating Nametags, car visuals, and PvP hits.
+ * smooth interpolation, HumanRig animations, floating Nametags, shared-car passenger seating, and PvP hits.
  */
 export class RemotePlayerManager {
   constructor(scene) {
     this.scene = scene;
-    // Map<id, remoteObj>
     this.players = new Map();
     this._colorIdx = 0;
   }
@@ -70,6 +69,7 @@ export class RemotePlayerManager {
       tag,
       carMesh: null,
       carType: null,
+      carColor: '#2ce8f5',
       carWheels: [],
       targetPos: new THREE.Vector3(initialState?.x || -43, initialState?.y || 0, initialState?.z || -43),
       targetYaw: initialState?.yaw || 0,
@@ -79,7 +79,9 @@ export class RemotePlayerManager {
       sprinting: false,
       punchTimer: 0,
       walkPhase: 0,
-      inCar: false
+      inCar: false,
+      isPassenger: false,
+      ridingHostId: null
     };
 
     rigObj.root.position.copy(entry.pos);
@@ -109,11 +111,15 @@ export class RemotePlayerManager {
     }
 
     p.inCar = Boolean(state.inCar);
-    if (p.inCar) {
+    p.isPassenger = Boolean(state.isPassenger);
+    p.ridingHostId = state.ridingHostId || null;
+    if (state.carColor) p.carColor = state.carColor;
+
+    if (p.inCar && !p.isPassenger) {
       const cType = state.carType || 'CHEETAH';
       if (!p.carMesh || p.carType !== cType) {
         if (p.carMesh) this.scene.remove(p.carMesh);
-        const built = buildVehicleMesh(cType, state.carColor || '#2ce8f5');
+        const built = buildVehicleMesh(cType, p.carColor);
         p.carMesh = built.group;
         p.carWheels = built.wheels;
         p.carType = cType;
@@ -123,6 +129,13 @@ export class RemotePlayerManager {
       }
       p.humanMesh.visible = false;
       p.carMesh.visible = true;
+    } else if (p.inCar && p.isPassenger) {
+      if (p.carMesh) p.carMesh.visible = false;
+      if (p.tag.sprite.parent !== p.humanMesh) {
+        p.humanMesh.add(p.tag.sprite);
+        p.tag.sprite.position.set(0, 2.1, 0);
+      }
+      p.humanMesh.visible = true;
     } else {
       if (p.carMesh) p.carMesh.visible = false;
       if (p.tag.sprite.parent !== p.humanMesh) {
@@ -133,10 +146,23 @@ export class RemotePlayerManager {
     }
   }
 
-  /**
-   * Checks if local player's punch hits any remote player in melee range.
-   */
-  tryHitRemote(origin, fwdDir, range = 2.6) {
+  findNearestCar(pos, maxDist = 5.0) {
+    let best = null;
+    let bestD2 = maxDist * maxDist;
+    for (const p of this.players.values()) {
+      if (!p.inCar || p.isPassenger) continue;
+      const dx = p.pos.x - pos.x;
+      const dz = p.pos.z - pos.z;
+      const d2 = dx * dx + dz * dz;
+      if (d2 < bestD2) {
+        bestD2 = d2;
+        best = p;
+      }
+    }
+    return best;
+  }
+
+  tryHitRemote(origin, fwdDir, range = 2.6, damage = 18) {
     let best = null;
     let bestD2 = range * range;
     for (const p of this.players.values()) {
@@ -155,8 +181,43 @@ export class RemotePlayerManager {
     const len = Math.hypot(best.pos.x - origin.x, best.pos.z - origin.z) || 1;
     return {
       id: best.id,
+      damage,
       knockX: ((best.pos.x - origin.x) / len) * 8.5,
       knockZ: ((best.pos.z - origin.z) / len) * 8.5
+    };
+  }
+
+  tryShootRemote(origin, rayDir, maxRange = 70, damage = 25) {
+    let best = null;
+    let bestT = maxRange;
+    const hitPos = new THREE.Vector3();
+
+    for (const p of this.players.values()) {
+      if (p.inCar && !p.isPassenger) continue;
+      const tx = p.pos.x - origin.x;
+      const ty = p.pos.y + 1.1 - origin.y;
+      const tz = p.pos.z - origin.z;
+
+      const proj = tx * rayDir.x + ty * rayDir.y + tz * rayDir.z;
+      if (proj < 0.5 || proj > bestT) continue;
+
+      const cx = origin.x + rayDir.x * proj - p.pos.x;
+      const cy = origin.y + rayDir.y * proj - (p.pos.y + 1.1);
+      const cz = origin.z + rayDir.z * proj - p.pos.z;
+      if (cx * cx + cz * cz < 0.85 * 0.85 && Math.abs(cy) < 1.1) {
+        bestT = proj;
+        best = p;
+      }
+    }
+
+    if (!best) return null;
+    hitPos.copy(origin).addScaledVector(rayDir, bestT);
+    return {
+      id: best.id,
+      damage,
+      hitPos,
+      knockX: rayDir.x * 6,
+      knockZ: rayDir.z * 6
     };
   }
 
@@ -170,11 +231,18 @@ export class RemotePlayerManager {
       while (diff < -Math.PI) diff += Math.PI * 2;
       p.yaw += diff * lerpT;
 
-      if (p.inCar && p.carMesh) {
+      if (p.inCar && !p.isPassenger && p.carMesh) {
         p.carMesh.position.set(p.pos.x, p.pos.y - 0.52, p.pos.z);
         p.carMesh.rotation.y = p.yaw;
         for (const w of p.carWheels) w.rotation.x += p.speed * dt * 0.8;
         blobShadows.addCaster(p.pos.x, p.pos.z, 1.35, 2.35, 1.35);
+      } else if (p.inCar && p.isPassenger) {
+        // Seated beside host car driver
+        const rightX = Math.cos(p.yaw) * 0.52;
+        const rightZ = -Math.sin(p.yaw) * 0.52;
+        p.humanMesh.position.set(p.pos.x + rightX, p.pos.y - 0.45, p.pos.z + rightZ);
+        p.humanMesh.rotation.y = p.yaw;
+        animateHumanWalk(p.parts, dt, 0, false, p);
       } else {
         p.humanMesh.position.copy(p.pos);
         p.humanMesh.rotation.y = p.yaw;

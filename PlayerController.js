@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { WORLD_CONFIG } from './worldConfig.js';
 import { createHumanRig, animateHumanWalk } from './HumanRig.js';
+import { buildWeaponPropMesh } from './WeaponSystem.js';
 
 export class PlayerController {
   constructor(scene, physicsWorld) {
@@ -19,6 +20,19 @@ export class PlayerController {
     this.parts = rigObj.parts;
     scene.add(this.mesh);
 
+    // 3rd-person held weapon props on right hand
+    this.heldProps = {
+      PISTOL: buildWeaponPropMesh('PISTOL'),
+      M4: buildWeaponPropMesh('M4'),
+      KATANA: buildWeaponPropMesh('KATANA')
+    };
+    for (const prop of Object.values(this.heldProps)) {
+      prop.position.set(0, -0.26, 0.04);
+      prop.rotation.x = Math.PI * 0.5;
+      prop.visible = false;
+      this.parts.rightElbow.add(prop);
+    }
+
     const startX = -43;
     const startZ = -43;
     const { body } = physicsWorld.createDynamicCapsule(startX, 1.5, startZ, 0.55, 0.35, 75);
@@ -27,15 +41,17 @@ export class PlayerController {
 
     this.hp = 100;
     this.maxHp = 100;
+    this.cash = 0;
     this.onWasted = null;
 
     this.yaw = 0;
     this.cameraYaw = 0;
-    this.cameraPitch = 0.28;
+    this.cameraPitch = 0.24;
     this.cameraDist = 7.0;
     this.cameraMode = '3RD';
 
     this.inVehicle = null;
+    this.ridingRemote = null;
     this.keys = new Set();
 
     // Foot touch controls
@@ -50,9 +66,13 @@ export class PlayerController {
     this.isSprinting = false;
     this.walkPhase = 0;
     this.punchTimer = 0;
-    this.punchCooldown = 0;
-    this._punchHitPending = false;
-    this.onPunchHit = null;
+    this.attackCooldown = 0;
+    this.shootPoseTimer = 0;
+    this._meleeHitPending = false;
+    this._pendingWeaponSpec = null;
+
+    this.onMeleeHit = null; // (origin, fwdDir, spec)
+    this.onShootHit = null; // (rayOrigin, rayDir, spec)
 
     this._jumpCooldown = 0;
     this._isDragging = false;
@@ -61,8 +81,24 @@ export class PlayerController {
     this._lastTouch = { x: 0, y: 0 };
   }
 
+  setEquippedWeapon(weaponId) {
+    for (const [id, prop] of Object.entries(this.heldProps)) {
+      prop.visible = id === weaponId;
+    }
+  }
+
+  addCash(amount) {
+    this.cash += Math.max(0, Math.round(amount));
+  }
+
+  spendCash(amount) {
+    if (this.cash < amount) return false;
+    this.cash -= amount;
+    return true;
+  }
+
   takeDamage(amount) {
-    if (this.inVehicle) return;
+    if (this.inVehicle || this.ridingRemote) return;
     this.hp = Math.max(0, this.hp - amount);
     if (this.hp <= 0 && this.onWasted) {
       this.onWasted();
@@ -70,14 +106,14 @@ export class PlayerController {
   }
 
   applyKnockback(kx, kz) {
-    if (this.inVehicle) return;
+    if (this.inVehicle || this.ridingRemote) return;
     const vel = this.body.linvel();
     this.body.setLinvel({ x: kx, y: Math.max(vel.y, 2.5), z: kz }, true);
   }
 
   respawn() {
     this.hp = this.maxHp;
-    if (this.inVehicle) this.exitVehicle();
+    if (this.inVehicle || this.ridingRemote) this.exitVehicle();
     this.body.setTranslation({ x: -43, y: 1.5, z: -43 }, true);
     this.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
   }
@@ -88,11 +124,36 @@ export class PlayerController {
     return this.cameraMode;
   }
 
-  triggerPunch() {
-    if (this.inVehicle || this.punchCooldown > 0) return;
-    this.punchTimer = 0.3;
-    this.punchCooldown = 0.36;
-    this._punchHitPending = true;
+  triggerAttack(weaponSystem, camera) {
+    if (this.inVehicle || this.ridingRemote || this.attackCooldown > 0) return;
+    const spec = weaponSystem.getSpec();
+    if (!weaponSystem.canAttack()) return;
+
+    this.attackCooldown = spec.cooldown;
+
+    if (spec.id === 'FIST' || spec.id === 'KATANA') {
+      this.punchTimer = 0.3;
+      this._meleeHitPending = true;
+      this._pendingWeaponSpec = spec;
+      if (spec.id === 'KATANA') {
+        weaponSystem.spawnKatanaFlair(this.position, this.yaw);
+      }
+    } else {
+      // Ranged gun fire (PISTOL or M4)
+      weaponSystem.consumeAmmo();
+      this.shootPoseTimer = 0.25;
+      const rayDir = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion).normalize();
+      // Face aim direction horizontally
+      this.yaw = Math.atan2(rayDir.x, rayDir.z);
+      const rayOrigin =
+        this.cameraMode === '1ST'
+          ? camera.position.clone()
+          : new THREE.Vector3(this.position.x, this.position.y + 1.45, this.position.z);
+
+      if (this.onShootHit) {
+        this.onShootHit(rayOrigin, rayDir, spec);
+      }
+    }
   }
 
   bindInput(domElement) {
@@ -168,14 +229,32 @@ export class PlayerController {
   }
 
   enterVehicle(vehicle) {
+    this.ridingRemote = null;
     this.inVehicle = vehicle;
     this.mesh.visible = false;
     this.body.setEnabled(false);
-    // Align chase camera directly behind the car's rear
     this.cameraYaw = vehicle.yaw + Math.PI;
   }
 
+  enterRemotePassenger(remoteEntry) {
+    this.inVehicle = null;
+    this.ridingRemote = remoteEntry;
+    this.mesh.visible = false;
+    this.body.setEnabled(false);
+    this.cameraYaw = remoteEntry.yaw + Math.PI;
+  }
+
   exitVehicle() {
+    if (this.ridingRemote) {
+      const rp = this.ridingRemote.pos;
+      this.ridingRemote = null;
+      this.body.setEnabled(true);
+      this.body.setTranslation({ x: rp.x + 2.4, y: 1.5, z: rp.z }, true);
+      this.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
+      this.mesh.visible = true;
+      return;
+    }
+
     if (!this.inVehicle) return;
     const vPos = this.inVehicle.getPosition();
     this.inVehicle.driver = null;
@@ -189,14 +268,27 @@ export class PlayerController {
 
   update(dt, camera) {
     if (this._jumpCooldown > 0) this._jumpCooldown -= dt;
-    if (this.punchCooldown > 0) this.punchCooldown -= dt;
+    if (this.attackCooldown > 0) this.attackCooldown -= dt;
+    if (this.shootPoseTimer > 0) this.shootPoseTimer -= dt;
+
+    if (this.ridingRemote) {
+      if (!this.ridingRemote.inCar) {
+        this.exitVehicle();
+      } else {
+        this.position.copy(this.ridingRemote.pos);
+        this.yaw = this.ridingRemote.yaw;
+        this.horizSpeed = Math.round(this.ridingRemote.speed || 0);
+        this._updateChaseCamera(dt, camera, this.ridingRemote.pos, this.ridingRemote.yaw, this.horizSpeed);
+        return;
+      }
+    }
 
     if (this.inVehicle) {
       const vPos = this.inVehicle.getPosition();
       this.position.copy(vPos);
       this.yaw = this.inVehicle.yaw;
       this.horizSpeed = this.inVehicle.speedKmh;
-      this._updateVehicleCamera(dt, camera, this.inVehicle);
+      this._updateChaseCamera(dt, camera, vPos, this.inVehicle.yaw, this.inVehicle.speedKmh);
       return;
     }
 
@@ -275,13 +367,16 @@ export class PlayerController {
       this.parts.rightElbow.rotation.x = -0.35;
       this.parts.torso.rotation.y = swing * 0.42;
 
-      if (this._punchHitPending && progress >= 0.35) {
-        this._punchHitPending = false;
-        if (this.onPunchHit) {
+      if (this._meleeHitPending && progress >= 0.35) {
+        this._meleeHitPending = false;
+        if (this.onMeleeHit && this._pendingWeaponSpec) {
           const fwdDir = new THREE.Vector3(Math.sin(this.yaw), 0, Math.cos(this.yaw));
-          this.onPunchHit(this.position, fwdDir);
+          this.onMeleeHit(this.position, fwdDir, this._pendingWeaponSpec);
         }
       }
+    } else if (this.shootPoseTimer > 0) {
+      this.parts.rightArm.rotation.x = -1.5;
+      this.parts.rightElbow.rotation.x = -0.08;
     } else {
       this.parts.torso.rotation.y = THREE.MathUtils.lerp(this.parts.torso.rotation.y, 0, Math.min(1, dt * 14));
     }
@@ -313,19 +408,17 @@ export class PlayerController {
     camera.lookAt(this.position.x, this.position.y + 1.25, this.position.z);
   }
 
-  _updateVehicleCamera(dt, camera, vehicle) {
-    const vPos = vehicle.getPosition();
+  _updateChaseCamera(dt, camera, vPos, vYaw, speedKmh) {
     if (this.cameraMode === '1ST') {
-      const fwd = new THREE.Vector3(Math.sin(vehicle.yaw), 0, Math.cos(vehicle.yaw));
+      const fwd = new THREE.Vector3(Math.sin(vYaw), 0, Math.cos(vYaw));
       const eye = new THREE.Vector3(vPos.x, vPos.y + 0.58, vPos.z).addScaledVector(fwd, 0.35);
       camera.position.copy(eye);
       camera.lookAt(eye.x + fwd.x * 16, eye.y - 0.14, eye.z + fwd.z * 16);
       return;
     }
 
-    // Gently follow behind the car when driving and not dragging camera manually
-    if (!this._isDragging && this._camTouchId === null && vehicle.speedKmh > 4) {
-      const targetCamYaw = vehicle.yaw + Math.PI;
+    if (!this._isDragging && this._camTouchId === null && speedKmh > 4) {
+      const targetCamYaw = vYaw + Math.PI;
       let diff = targetCamYaw - this.cameraYaw;
       while (diff > Math.PI) diff -= Math.PI * 2;
       while (diff < -Math.PI) diff += Math.PI * 2;

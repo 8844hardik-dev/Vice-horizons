@@ -28,7 +28,7 @@ export const WORLD_CONFIG = {
 
   // Sunset atmosphere & fog
   SUN_DIRECTION: { x: -0.68, y: 0.24, z: -0.69 },
-  FOG_DENSITY: 0.0024,
+  FOG_DENSITY: 0.0017,
 
   // Entity pools
   MAX_VEHICLES: 9,

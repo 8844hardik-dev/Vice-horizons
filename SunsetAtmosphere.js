@@ -11,18 +11,18 @@ export class SunsetAtmosphere {
     ).normalize();
 
     // Warm Vice City sunset horizon fog
-    this.fogColor = new THREE.Color('#d95b72');
+    this.fogColor = new THREE.Color('#e36d82');
     scene.fog = new THREE.FogExp2(this.fogColor, WORLD_CONFIG.FOG_DENSITY);
+
+    // Brighter ambient hemisphere fill for crisp roads and buildings
+    this.hemiLight = new THREE.HemisphereLight('#ffc0a8', '#523b73', 1.4);
+    scene.add(this.hemiLight);
 
     this.skyMesh = this._createSkyDome();
     scene.add(this.skyMesh);
 
-    // Ambient hemisphere fill: warm magenta-pink sky, deep purple-indigo ground bounce
-    this.hemiLight = new THREE.HemisphereLight('#ff9a76', '#25143b', 0.85);
-    scene.add(this.hemiLight);
-
     // Tight directional sun light — ONLY casts real-time shadow around the player
-    this.sunLight = new THREE.DirectionalLight('#ffb56b', 2.4);
+    this.sunLight = new THREE.DirectionalLight('#ffc987', 3.0);
     this.sunLight.castShadow = true;
     const ext = WORLD_CONFIG.PLAYER_SHADOW_EXTENT;
     this.sunLight.shadow.mapSize.set(
@@ -51,10 +51,10 @@ export class SunsetAtmosphere {
       fog: false,
       uniforms: {
         uSunDir: { value: this.sunDir.clone() },
-        uZenith: { value: new THREE.Color('#190d35') },
-        uMidSky: { value: new THREE.Color('#7a2267') },
-        uHorizon: { value: new THREE.Color('#ff7b54') },
-        uSunGlow: { value: new THREE.Color('#ffe08a') }
+        uZenith: { value: new THREE.Color('#23124a') },
+        uMidSky: { value: new THREE.Color('#912c78') },
+        uHorizon: { value: new THREE.Color('#ff8a63') },
+        uSunGlow: { value: new THREE.Color('#ffe599') }
       },
       vertexShader: `
         varying vec3 vWorldDir;
@@ -93,13 +93,9 @@ export class SunsetAtmosphere {
     return mesh;
   }
 
-  /**
-   * Moves sky dome and tight player-only directional shadow frustum to follow player.
-   */
   update(playerPos) {
     this.skyMesh.position.set(playerPos.x, 0, playerPos.z);
 
-    // Snap shadow camera to texel-friendly increments to reduce shimmer
     const snap = 0.5;
     const tx = Math.round(playerPos.x / snap) * snap;
     const tz = Math.round(playerPos.z / snap) * snap;

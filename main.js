@@ -22,7 +22,21 @@ const fullMapCanvas = document.getElementById('full-map-canvas');
 const mapZoomIn = document.getElementById('map-zoom-in');
 const mapZoomOut = document.getElementById('map-zoom-out');
 const mapCenter = document.getElementById('map-center');
+const mapClearGps = document.getElementById('map-clear-gps');
 const mapClose = document.getElementById('map-close');
+
+const weaponHudBtn = document.getElementById('weapon-hud-btn');
+const weaponDrawer = document.getElementById('weapon-drawer');
+const slotM4Info = document.getElementById('slot-m4-info');
+const slotKatanaInfo = document.getElementById('slot-katana-info');
+
+const shopModal = document.getElementById('shop-modal');
+const shopCash = document.getElementById('shop-cash');
+const buyM4Btn = document.getElementById('buy-m4');
+const buyAmmoBtn = document.getElementById('buy-ammo');
+const buyKatanaBtn = document.getElementById('buy-katana');
+const buyMedkitBtn = document.getElementById('buy-medkit');
+const shopCloseBtn = document.getElementById('shop-close');
 
 const joystickZone = document.getElementById('joystick-zone');
 const joystickKnob = document.getElementById('joystick-knob');
@@ -31,6 +45,7 @@ const btnJump = document.getElementById('btn-jump');
 const btnSprint = document.getElementById('btn-sprint');
 const btnCar = document.getElementById('btn-car');
 const btnCam = document.getElementById('btn-cam');
+const btnScope = document.getElementById('btn-scope');
 
 const btnBrake = document.getElementById('btn-brake');
 const btnAccel = document.getElementById('btn-accel');
@@ -39,16 +54,23 @@ const btnSteerLeft = document.getElementById('btn-steer-left');
 const btnSteerRight = document.getElementById('btn-steer-right');
 const btnExitCar = document.getElementById('btn-exit-car');
 const btnDriveCam = document.getElementById('btn-drive-cam');
+const btnPassCam = document.getElementById('btn-pass-cam');
+const btnPassExit = document.getElementById('btn-pass-exit');
 
 const ui = {
   minimapCanvas,
   fullMapCanvas,
   wastedOverlay: document.getElementById('wasted-overlay'),
   hpFill: document.getElementById('hp-fill'),
+  cashDisplay: document.getElementById('cash-display'),
   hudMode: document.getElementById('hud-mode'),
   roomBadge: document.getElementById('room-badge'),
   hudPrompt: document.getElementById('hud-prompt'),
   wantedStars: document.getElementById('wanted-stars'),
+  weaponHudLabel: document.getElementById('weapon-hud-label'),
+  crosshair: document.getElementById('crosshair'),
+  scopeOverlay: document.getElementById('scope-overlay'),
+  toast: document.getElementById('hud-toast'),
   perfPanel: document.getElementById('perf-panel'),
   statFps: document.getElementById('stat-fps'),
   statRes: document.getElementById('stat-res'),
@@ -59,9 +81,12 @@ const ui = {
   statSpeed: document.getElementById('stat-speed'),
   footControls: document.getElementById('foot-controls'),
   driveControls: document.getElementById('drive-controls'),
+  passengerBar: document.getElementById('passenger-bar'),
   btnCar,
   btnCam,
-  btnDriveCam
+  btnDriveCam,
+  btnScope,
+  btnPunch
 };
 
 function requestFullscreenAndLandscape() {
@@ -169,7 +194,94 @@ async function handleMultiplayer(mode) {
 createRoomBtn.addEventListener('click', () => handleMultiplayer('create'));
 joinRoomBtn.addEventListener('click', () => handleMultiplayer('join'));
 
-// Fullscreen Interactive Map (Tap Minimap or Press M)
+// Top-Right GTA Weapon Drawer
+function refreshWeaponDrawer() {
+  if (!engine.weapons) return;
+  slotM4Info.textContent = engine.weapons.unlocked.M4 ? `${engine.weapons.m4Ammo}/100` : 'SHOP $450';
+  slotKatanaInfo.textContent = engine.weapons.unlocked.KATANA ? 'OWNED' : 'SHOP $300';
+
+  weaponDrawer.querySelectorAll('.weapon-slot').forEach((btn) => {
+    const id = btn.dataset.weapon;
+    const unlocked = engine.weapons.unlocked[id];
+    btn.classList.toggle('active', engine.weapons.current === id);
+    btn.classList.toggle('locked', !unlocked);
+  });
+}
+
+weaponHudBtn.addEventListener('click', () => {
+  refreshWeaponDrawer();
+  weaponDrawer.classList.toggle('hidden');
+});
+
+weaponDrawer.querySelectorAll('.weapon-slot').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const id = btn.dataset.weapon;
+    if (engine.selectWeapon(id)) {
+      weaponDrawer.classList.add('hidden');
+      refreshWeaponDrawer();
+    } else {
+      engine.showToast(`Buy ${id} at AMMU-VICE Shop!`);
+    }
+  });
+});
+
+// Ammu-Vice Weapon Shop Modal
+function refreshShopModal() {
+  if (!engine.player || !engine.weapons) return;
+  shopCash.textContent = `$${engine.player.cash}`;
+  buyM4Btn.disabled = engine.weapons.unlocked.M4 || engine.player.cash < 450;
+  buyAmmoBtn.disabled = !engine.weapons.unlocked.M4 || engine.weapons.m4Ammo >= 100 || engine.player.cash < 120;
+  buyKatanaBtn.disabled = engine.weapons.unlocked.KATANA || engine.player.cash < 300;
+  buyMedkitBtn.disabled = engine.player.hp >= 100 || engine.player.cash < 80;
+}
+
+engine.onOpenShop = () => {
+  refreshShopModal();
+  shopModal.classList.remove('hidden');
+};
+
+shopCloseBtn.addEventListener('click', () => {
+  shopModal.classList.add('hidden');
+});
+
+buyM4Btn.addEventListener('click', () => {
+  if (!engine.weapons.unlocked.M4 && engine.player.spendCash(450)) {
+    engine.weapons.unlockM4(100);
+    engine.selectWeapon('M4');
+    refreshShopModal();
+    refreshWeaponDrawer();
+    engine.showToast('VICE M4 EQUIPPED (100 BULLETS)');
+  }
+});
+
+buyAmmoBtn.addEventListener('click', () => {
+  if (engine.weapons.unlocked.M4 && engine.player.spendCash(120)) {
+    engine.weapons.addM4Ammo(50);
+    refreshShopModal();
+    refreshWeaponDrawer();
+    engine.showToast('M4 AMMO REFILLED!');
+  }
+});
+
+buyKatanaBtn.addEventListener('click', () => {
+  if (!engine.weapons.unlocked.KATANA && engine.player.spendCash(300)) {
+    engine.weapons.unlockKatana();
+    engine.selectWeapon('KATANA');
+    refreshShopModal();
+    refreshWeaponDrawer();
+    engine.showToast('KATANA EQUIPPED!');
+  }
+});
+
+buyMedkitBtn.addEventListener('click', () => {
+  if (engine.player.hp < 100 && engine.player.spendCash(80)) {
+    engine.player.hp = Math.min(100, engine.player.hp + 50);
+    refreshShopModal();
+    engine.showToast('HEALTH +50');
+  }
+});
+
+// Fullscreen Interactive Map (Tap Minimap or Press M) + Tap-to-GPS
 function toggleFullMap(forceState) {
   if (!engine.minimap || engine.paused) return;
   const next = typeof forceState === 'boolean' ? forceState : !engine.minimap.isExpanded;
@@ -179,6 +291,7 @@ function toggleFullMap(forceState) {
     fullMapCanvas.width = fullMapCanvas.clientWidth || window.innerWidth;
     fullMapCanvas.height = fullMapCanvas.clientHeight || window.innerHeight - 48;
     engine.minimap.resetPan(engine.player.position);
+    mapClearGps.classList.toggle('hidden', !engine.minimap.gpsTarget);
   }
 }
 
@@ -191,15 +304,21 @@ mapClose.addEventListener('click', () => toggleFullMap(false));
 mapZoomIn.addEventListener('click', () => engine.minimap?.zoomBy(1.35));
 mapZoomOut.addEventListener('click', () => engine.minimap?.zoomBy(0.74));
 mapCenter.addEventListener('click', () => engine.minimap?.resetPan(engine.player.position));
+mapClearGps.addEventListener('click', () => {
+  engine.minimap?.clearGps();
+  mapClearGps.classList.add('hidden');
+});
 
 window.addEventListener('keydown', (e) => {
   if (e.code === 'KeyM' && document.activeElement.tagName !== 'INPUT') toggleFullMap();
 });
 
 let mapDrag = false;
+let mapDownPos = { x: 0, y: 0 };
 let mapLast = { x: 0, y: 0 };
 fullMapCanvas.addEventListener('mousedown', (e) => {
   mapDrag = true;
+  mapDownPos = { x: e.clientX, y: e.clientY };
   mapLast = { x: e.clientX, y: e.clientY };
 });
 window.addEventListener('mousemove', (e) => {
@@ -210,7 +329,17 @@ window.addEventListener('mousemove', (e) => {
   engine.minimap.panX -= dx / engine.minimap.fullZoom;
   engine.minimap.panZ -= dy / engine.minimap.fullZoom;
 });
-window.addEventListener('mouseup', () => {
+window.addEventListener('mouseup', (e) => {
+  if (mapDrag && engine.minimap?.isExpanded) {
+    const moved = Math.hypot(e.clientX - mapDownPos.x, e.clientY - mapDownPos.y);
+    if (moved < 8) {
+      const res = engine.minimap.handleMapTap(e.clientX, e.clientY, engine.remotePlayers?.players);
+      if (res) {
+        mapClearGps.classList.remove('hidden');
+        engine.showToast(`GPS SET: ${res.type === 'shop' ? res.shop.name : res.name}`);
+      }
+    }
+  }
   mapDrag = false;
 });
 fullMapCanvas.addEventListener(
@@ -222,11 +351,13 @@ fullMapCanvas.addEventListener(
   { passive: false }
 );
 
+let mapTouchStart = null;
 let mapTouchLast = null;
 fullMapCanvas.addEventListener(
   'touchstart',
   (e) => {
     if (e.touches.length === 1) {
+      mapTouchStart = { x: e.touches[0].clientX, y: e.touches[0].clientY };
       mapTouchLast = { x: e.touches[0].clientX, y: e.touches[0].clientY };
     }
   },
@@ -242,6 +373,24 @@ fullMapCanvas.addEventListener(
       engine.minimap.panX -= dx / engine.minimap.fullZoom;
       engine.minimap.panZ -= dy / engine.minimap.fullZoom;
     }
+  },
+  { passive: true }
+);
+fullMapCanvas.addEventListener(
+  'touchend',
+  (e) => {
+    if (mapTouchStart && e.changedTouches.length === 1 && engine.minimap?.isExpanded) {
+      const t = e.changedTouches[0];
+      if (Math.hypot(t.clientX - mapTouchStart.x, t.clientY - mapTouchStart.y) < 12) {
+        const res = engine.minimap.handleMapTap(t.clientX, t.clientY, engine.remotePlayers?.players);
+        if (res) {
+          mapClearGps.classList.remove('hidden');
+          engine.showToast(`GPS SET: ${res.type === 'shop' ? res.shop.name : res.name}`);
+        }
+      }
+    }
+    mapTouchStart = null;
+    mapTouchLast = null;
   },
   { passive: true }
 );
@@ -351,7 +500,7 @@ function bindHoldButton(el, onDown, onUp) {
   });
 }
 
-bindHoldButton(btnPunch, () => engine.player?.triggerPunch(), () => {});
+bindHoldButton(btnPunch, () => engine.player?.triggerAttack(engine.weapons, engine.camera), () => {});
 bindHoldButton(
   btnJump,
   () => { if (engine.player) engine.player.touchJump = true; },
@@ -397,3 +546,6 @@ bindTap(btnCar, () => engine.toggleVehicle());
 bindTap(btnExitCar, () => engine.toggleVehicle());
 bindTap(btnCam, () => engine.toggleCamera());
 bindTap(btnDriveCam, () => engine.toggleCamera());
+bindTap(btnScope, () => engine.toggleScope());
+bindTap(btnPassCam, () => engine.toggleCamera());
+bindTap(btnPassExit, () => engine.toggleVehicle());

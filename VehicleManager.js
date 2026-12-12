@@ -12,7 +12,9 @@ class Vehicle {
     this.isPolice = type === 'POLICE';
     this.hasTrafficDriver = !this.isPolice;
     this.type = type;
+    this.colorHex = colorHex;
     this.speedKmh = 0;
+    this.copDeployed = false;
 
     const built = buildVehicleMesh(type, colorHex);
     this.mesh = built.group;
@@ -38,7 +40,7 @@ class Vehicle {
     return new THREE.Vector3(p.x, p.y, p.z);
   }
 
-  update(dt, keys, driveInput, playerPos, wantedLevel) {
+  update(dt, keys, driveInput, playerPos, wantedLevel, onPoliceDeploy) {
     const rot = this.body.rotation();
     const q = new THREE.Quaternion(rot.x, rot.y, rot.z, rot.w);
     const euler = new THREE.Euler().setFromQuaternion(q, 'YXZ');
@@ -48,6 +50,10 @@ class Vehicle {
     const vel = this.body.linvel();
     const forwardSpeed = vel.x * fwdDir.x + vel.z * fwdDir.z;
     this.speedKmh = Math.round(Math.abs(forwardSpeed) * 3.6);
+
+    if (wantedLevel === 0) {
+      this.copDeployed = false;
+    }
 
     if (this.isPolice && this.sirenRed && this.sirenBlue) {
       const flash = Math.floor(performance.now() / 160) % 2 === 0;
@@ -67,20 +73,22 @@ class Vehicle {
 
       const accelInput = driveInput.accel ? 1 : keyAccel;
       const brakeInput = driveInput.brake ? 1 : keyBrake;
+      const nitroActive = driveInput.nitro || keys.has('ShiftLeft') || keys.has('ShiftRight');
       steerVal = THREE.MathUtils.clamp(
         keySteer + (driveInput.left ? 1 : 0) - (driveInput.right ? 1 : 0),
         -1,
         1
       );
-      const boost = driveInput.nitro || keys.has('ShiftLeft') || keys.has('ShiftRight') ? 1.5 : 1.0;
+      const boost = nitroActive ? 1.55 : 1.0;
 
-      let throttle = accelInput;
+      // Nitro accelerates forward even without holding GAS
+      let throttle = nitroActive ? Math.max(accelInput, 1.0) : accelInput;
       if (brakeInput) {
         braking = true;
         if (forwardSpeed > 1.5) {
-          throttle = -1.3; // Strong brake
+          throttle = -1.35;
         } else {
-          throttle = -0.65; // Smooth reverse
+          throttle = -0.65;
         }
       }
 
@@ -94,7 +102,7 @@ class Vehicle {
       nextVx -= rightDir.x * latSpeed * grip;
       nextVz -= rightDir.z * latSpeed * grip;
 
-      const maxSpd = 36 * boost;
+      const maxSpd = 38 * boost;
       const hSpd = Math.hypot(nextVx, nextVz);
       if (hSpd > maxSpd) {
         nextVx = (nextVx / hSpd) * maxSpd;
@@ -110,21 +118,34 @@ class Vehicle {
       const pos = this.body.translation();
       const dx = playerPos.x - pos.x;
       const dz = playerPos.z - pos.z;
-      const targetYaw = Math.atan2(dx, dz);
-      let diff = targetYaw - this.yaw;
-      while (diff > Math.PI) diff -= Math.PI * 2;
-      while (diff < -Math.PI) diff += Math.PI * 2;
+      const dist = Math.hypot(dx, dz);
 
-      const chaseSpeed = 18 + wantedLevel * 3;
-      this.body.setLinvel(
-        {
-          x: THREE.MathUtils.lerp(vel.x, fwdDir.x * chaseSpeed, Math.min(1, dt * 3.5)),
-          y: vel.y,
-          z: THREE.MathUtils.lerp(vel.z, fwdDir.z * chaseSpeed, Math.min(1, dt * 3.5))
-        },
-        true
-      );
-      this.body.setAngvel({ x: 0, y: THREE.MathUtils.clamp(diff * 2.8, -2.6, 2.6), z: 0 }, true);
+      if (dist > 15) {
+        const targetYaw = Math.atan2(dx, dz);
+        let diff = targetYaw - this.yaw;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+
+        const chaseSpeed = 20 + wantedLevel * 3;
+        this.body.setLinvel(
+          {
+            x: THREE.MathUtils.lerp(vel.x, fwdDir.x * chaseSpeed, Math.min(1, dt * 3.8)),
+            y: vel.y,
+            z: THREE.MathUtils.lerp(vel.z, fwdDir.z * chaseSpeed, Math.min(1, dt * 3.8))
+          },
+          true
+        );
+        this.body.setAngvel({ x: 0, y: THREE.MathUtils.clamp(diff * 2.8, -2.6, 2.6), z: 0 }, true);
+      } else {
+        // Stop police car and deploy officers on foot
+        braking = true;
+        this.body.setLinvel({ x: vel.x * 0.78, y: vel.y, z: vel.z * 0.78 }, true);
+        this.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
+        if (!this.copDeployed && onPoliceDeploy) {
+          this.copDeployed = true;
+          onPoliceDeploy(this);
+        }
+      }
     } else if (this.hasTrafficDriver) {
       const targetSpeed = 10.5;
       const diff = targetSpeed - forwardSpeed;
@@ -174,7 +195,9 @@ class Vehicle {
   teleport(x, z, yaw) {
     this.body.setTranslation({ x, y: 0.65, z }, true);
     this.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
+    this.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
     this._setYaw(yaw);
+    this.copDeployed = false;
   }
 }
 
@@ -183,21 +206,44 @@ export class VehicleManager {
     this.scene = scene;
     this.physicsWorld = physicsWorld;
     this.vehicles = [];
+    this.onPoliceDeploy = null;
+
+    // Spread initial cars cleanly on distinct roads without stacking
+    const initialSpots = [
+      { x: -43, z: -20, yaw: 0 },
+      { x: 57, z: -43, yaw: Math.PI * 0.5 },
+      { x: -143, z: -43, yaw: Math.PI * 0.5 },
+      { x: -43, z: 57, yaw: 0 },
+      { x: 57, z: 57, yaw: Math.PI * 0.5 },
+      { x: -143, z: 57, yaw: 0 },
+      { x: -43, z: -125, yaw: 0 },
+      { x: 157, z: -43, yaw: Math.PI * 0.5 },
+      { x: 57, z: -143, yaw: 0 }
+    ];
 
     for (let i = 0; i < WORLD_CONFIG.MAX_VEHICLES; i++) {
       const isPolice = i >= WORLD_CONFIG.MAX_VEHICLES - 2;
       const type = isPolice ? 'POLICE' : i % 2 === 0 ? 'CHEETAH' : 'STINGER';
       const color = CAR_COLORS[i % CAR_COLORS.length];
-      const x = i === 0 ? -43 : ((i % 3) - 1) * 100 - 43;
-      const z = i === 0 ? -34 : (Math.floor(i / 3) - 1) * 100 - 43;
-      const yaw = i % 2 === 0 ? 0 : Math.PI * 0.5;
-      const v = new Vehicle(scene, physicsWorld, x, z, yaw, color, type);
+      const spot = initialSpots[i % initialSpots.length];
+      const v = new Vehicle(scene, physicsWorld, spot.x, spot.z, spot.yaw, color, type);
       if (i === 0) v.hasTrafficDriver = false;
       this.vehicles.push(v);
     }
   }
 
-  findNearestVehicle(pos, maxDist = 4.6) {
+  _isSpotClear(x, z, excludeIdx) {
+    for (let j = 0; j < this.vehicles.length; j++) {
+      if (j === excludeIdx) continue;
+      const vp = this.vehicles[j].getPosition();
+      const dx = vp.x - x;
+      const dz = vp.z - z;
+      if (dx * dx + dz * dz < 144) return false; // Min 12m separation
+    }
+    return true;
+  }
+
+  findNearestVehicle(pos, maxDist = 4.8) {
     let best = null;
     let bestD2 = maxDist * maxDist;
     for (const v of this.vehicles) {
@@ -212,26 +258,43 @@ export class VehicleManager {
   }
 
   update(dt, playerPos, keys, driveInput, wantedLevel, blobShadows) {
-    const recycleR = WORLD_CONFIG.CHUNK_SIZE * 1.45;
+    const recycleR = WORLD_CONFIG.CHUNK_SIZE * 1.65;
     for (let i = 0; i < this.vehicles.length; i++) {
       const v = this.vehicles[i];
-      v.update(dt, keys, driveInput, playerPos, wantedLevel);
+      v.update(dt, keys, driveInput, playerPos, wantedLevel, this.onPoliceDeploy);
       const vp = v.getPosition();
 
       if (!v.driver && (Math.abs(vp.x - playerPos.x) > recycleR || Math.abs(vp.z - playerPos.z) > recycleR)) {
+        const baseCx = Math.round(playerPos.x / WORLD_CONFIG.CHUNK_SIZE);
+        const baseCz = Math.round(playerPos.z / WORLD_CONFIG.CHUNK_SIZE);
+        const offsetX = ((i % 3) - 1);
+        const offsetZ = (Math.floor(i / 3) - 1);
+
         const snapCx = THREE.MathUtils.clamp(
-          Math.round(playerPos.x / WORLD_CONFIG.CHUNK_SIZE) + (i % 2 === 0 ? -1 : 1),
+          baseCx + offsetX,
           -WORLD_CONFIG.ISLAND_RADIUS + 1,
           WORLD_CONFIG.ISLAND_RADIUS - 2
         );
         const snapCz = THREE.MathUtils.clamp(
-          Math.round(playerPos.z / WORLD_CONFIG.CHUNK_SIZE),
+          baseCz + offsetZ,
           -WORLD_CONFIG.ISLAND_RADIUS + 1,
           WORLD_CONFIG.ISLAND_RADIUS - 2
         );
-        const rx = snapCx * WORLD_CONFIG.CHUNK_SIZE - 43;
-        const rz = snapCz * WORLD_CONFIG.CHUNK_SIZE - 43;
-        v.teleport(rx, rz, i % 2 === 0 ? 0 : Math.PI * 0.5);
+
+        const vertical = i % 2 === 0;
+        const laneShift = ((i * 19) % 52) - 20;
+        let rx = snapCx * WORLD_CONFIG.CHUNK_SIZE - 43 + (vertical ? 0 : laneShift);
+        let rz = snapCz * WORLD_CONFIG.CHUNK_SIZE - 43 + (vertical ? laneShift : 0);
+
+        // Ensure no overlap with any existing vehicle
+        for (let attempt = 0; attempt < 5 && !this._isSpotClear(rx, rz, i); attempt++) {
+          if (vertical) rz += 18;
+          else rx += 18;
+        }
+
+        if (this._isSpotClear(rx, rz, i)) {
+          v.teleport(rx, rz, vertical ? 0 : Math.PI * 0.5);
+        }
       }
 
       blobShadows.addCaster(vp.x, vp.z, 1.35, 2.35, 1.35);

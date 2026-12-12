@@ -696,3 +696,280 @@ body {
   transform: scale(0.94);
   background: rgba(255, 209, 102, 0.25);
 }
+
+/* Cash Display */
+.cash-display {
+  margin-left: 8px;
+  color: #4ade80;
+  font-weight: 900;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.8);
+}
+
+/* Top-Right GTA Weapon Inventory */
+.hud-top-right-wrap {
+  position: absolute;
+  top: max(12px, env(safe-area-inset-top));
+  right: max(12px, env(safe-area-inset-right));
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  pointer-events: auto;
+}
+
+.weapon-hud-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  padding: 7px 14px;
+  border-radius: 12px;
+  border: 2px solid rgba(44, 232, 245, 0.72);
+  background: rgba(18, 8, 34, 0.84);
+  color: #fff;
+  cursor: pointer;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.45);
+}
+
+.weapon-tag {
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  color: var(--cyan-neon);
+}
+
+.weapon-hud-btn strong {
+  font-size: 14px;
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  color: var(--sunset-gold);
+}
+
+.weapon-drawer {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  width: 224px;
+  padding: 8px;
+  border-radius: 12px;
+  background: rgba(13, 6, 24, 0.94);
+  border: 1px solid var(--glass-border);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.65);
+}
+
+.weapon-slot {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.06);
+  color: #fff;
+  cursor: pointer;
+  text-align: left;
+}
+
+.weapon-slot strong {
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--sunset-gold);
+}
+
+.weapon-slot span {
+  font-size: 10px;
+  color: rgba(255, 255, 255, 0.72);
+}
+
+.weapon-slot.active {
+  border-color: var(--cyan-neon);
+  background: rgba(44, 232, 245, 0.18);
+}
+
+.weapon-slot.locked {
+  opacity: 0.55;
+}
+
+/* Crosshair & Scope */
+.crosshair {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  width: 24px;
+  height: 24px;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  z-index: 12;
+}
+
+.crosshair span {
+  position: absolute;
+  background: rgba(44, 232, 245, 0.9);
+  box-shadow: 0 0 6px rgba(44, 232, 245, 0.8);
+}
+
+.crosshair span:nth-child(1) { width: 2px; height: 7px; top: 0; left: 11px; }
+.crosshair span:nth-child(2) { width: 2px; height: 7px; bottom: 0; left: 11px; }
+.crosshair span:nth-child(3) { width: 7px; height: 2px; left: 0; top: 11px; }
+.crosshair span:nth-child(4) { width: 7px; height: 2px; right: 0; top: 11px; }
+
+.crosshair.scoped span {
+  background: #ff2a55;
+}
+
+.scope-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 11;
+  pointer-events: none;
+  background: radial-gradient(circle, transparent 32%, rgba(8, 3, 16, 0.88) 64%);
+}
+
+/* Scope Button */
+.btn-scope {
+  border-color: #2ce8f5;
+  color: #2ce8f5;
+}
+
+.btn-scope.active {
+  background: rgba(44, 232, 245, 0.3);
+}
+
+/* Toast Notification */
+.hud-toast {
+  position: fixed;
+  top: 74px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 7px 16px;
+  border-radius: 999px;
+  background: rgba(13, 6, 24, 0.88);
+  border: 1px solid var(--cyan-neon);
+  color: var(--sunset-gold);
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  z-index: 18;
+  pointer-events: none;
+}
+
+/* Ammu-Vice Shop Modal */
+.shop-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 38;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(10, 4, 20, 0.76);
+  backdrop-filter: blur(6px);
+}
+
+.shop-card {
+  width: 100%;
+  max-width: 390px;
+  padding: 18px;
+  border-radius: 16px;
+  background: var(--glass-bg);
+  border: 1px solid var(--cyan-neon);
+  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.7);
+}
+
+.shop-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 12px;
+}
+
+.shop-title {
+  font-size: 20px;
+  font-weight: 900;
+  letter-spacing: 0.1em;
+  color: var(--sunset-gold);
+}
+
+.shop-sub {
+  font-size: 10px;
+  color: var(--cyan-neon);
+  letter-spacing: 0.12em;
+}
+
+.shop-cash {
+  font-size: 18px;
+  font-weight: 900;
+  color: #4ade80;
+}
+
+.shop-items {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.shop-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.06);
+  color: #fff;
+  cursor: pointer;
+  text-align: left;
+}
+
+.shop-item strong {
+  display: block;
+  font-size: 13px;
+  color: var(--sunset-gold);
+}
+
+.shop-item small {
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.72);
+}
+
+.shop-price {
+  font-size: 13px;
+  font-weight: 900;
+  color: #4ade80;
+}
+
+.shop-item:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.shop-close-btn {
+  width: 100%;
+  padding: 10px;
+  border: none;
+  border-radius: 10px;
+  background: var(--sunset-pink);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  cursor: pointer;
+}
+
+/* Passenger Controls */
+.passenger-bar {
+  position: absolute;
+  bottom: max(20px, env(safe-area-inset-bottom));
+  right: max(18px, env(safe-area-inset-right));
+  display: flex;
+  gap: 10px;
+  pointer-events: auto;
+}
+
+.map-hint {
+  display: block;
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--cyan-neon);
+  letter-spacing: 0.04em;
+}

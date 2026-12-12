@@ -8,7 +8,7 @@ export class PostProcessing {
   constructor(renderer, scene, camera) {
     this.renderer = renderer;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.05;
+    renderer.toneMappingExposure = 1.28;
 
     const width = window.innerWidth;
     const height = window.innerHeight;
@@ -17,12 +17,11 @@ export class PostProcessing {
     this.renderPass = new RenderPass(scene, camera);
     this.composer.addPass(this.renderPass);
 
-    // Subtle bloom tuned for neon signs, vehicle lights, and sunset horizon
     this.bloomPass = new UnrealBloomPass(
       new THREE.Vector2(width, height),
-      0.42, // strength
-      0.55, // radius
-      0.82  // threshold
+      0.38,
+      0.55,
+      0.84
     );
     this.composer.addPass(this.bloomPass);
 

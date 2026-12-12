@@ -1,5 +1,6 @@
 import { WORLD_CONFIG } from './worldConfig.js';
 import { getDistrict } from './CityGenerator.js';
+import { SHOPS } from './ShopManager.js';
 
 const DISTRICT_COLORS = {
   OCEAN: '#14445c',
@@ -10,8 +11,8 @@ const DISTRICT_COLORS = {
 };
 
 /**
- * Real GTA-style 2D Minimap Radar + Fullscreen Interactive Zoom/Pan World Map.
- * Shows roads, ocean, cars, police, NPCs, and multiplayer remote players.
+ * Real GTA-style 2D Minimap Radar + Fullscreen Interactive Zoom/Pan World Map
+ * with Ammu-Vice Shop icons, Remote Player markers, and Live Shortest-Road GPS Routing.
  */
 export class Minimap {
   constructor(miniCanvas, fullCanvas) {
@@ -21,9 +22,10 @@ export class Minimap {
     this.fullCtx = fullCanvas ? fullCanvas.getContext('2d') : null;
 
     this.isExpanded = false;
-    this.fullZoom = 0.16;
+    this.fullZoom = 0.18;
     this.panX = 0;
     this.panZ = 0;
+    this.gpsTarget = null; // { type: 'shop', shop } | { type: 'player', id, name }
   }
 
   resetPan(playerPos) {
@@ -33,6 +35,123 @@ export class Minimap {
 
   zoomBy(factor) {
     this.fullZoom = Math.max(0.05, Math.min(1.2, this.fullZoom * factor));
+  }
+
+  clearGps() {
+    this.gpsTarget = null;
+  }
+
+  handleMapTap(clientX, clientY, remotePlayers) {
+    if (!this.fullCanvas || !this.isExpanded) return null;
+    const rect = this.fullCanvas.getBoundingClientRect();
+    const sx = clientX - rect.left;
+    const sy = clientY - rect.top;
+    const cx = this.fullCanvas.width * 0.5;
+    const cy = this.fullCanvas.height * 0.5;
+    const hitRadius = 24;
+
+    // Check Remote Players first
+    if (remotePlayers) {
+      for (const rp of remotePlayers.values()) {
+        const px = cx + (rp.pos.x - this.panX) * this.fullZoom;
+        const pz = cy + (rp.pos.z - this.panZ) * this.fullZoom;
+        if (Math.hypot(sx - px, sy - pz) <= hitRadius) {
+          this.gpsTarget = { type: 'player', id: rp.id, name: rp.name };
+          return this.gpsTarget;
+        }
+      }
+    }
+
+    // Check Shops
+    for (const shop of SHOPS) {
+      const px = cx + (shop.x - this.panX) * this.fullZoom;
+      const pz = cy + (shop.z - this.panZ) * this.fullZoom;
+      if (Math.hypot(sx - px, sy - pz) <= hitRadius) {
+        this.gpsTarget = { type: 'shop', shop };
+        return this.gpsTarget;
+      }
+    }
+
+    return null;
+  }
+
+  _getTargetPos(remotePlayers) {
+    if (!this.gpsTarget) return null;
+    if (this.gpsTarget.type === 'shop') {
+      return { x: this.gpsTarget.shop.x, z: this.gpsTarget.shop.z, label: this.gpsTarget.shop.name };
+    }
+    if (this.gpsTarget.type === 'player' && remotePlayers) {
+      const rp = remotePlayers.get(this.gpsTarget.id);
+      if (!rp) {
+        this.gpsTarget = null;
+        return null;
+      }
+      return { x: rp.pos.x, z: rp.pos.z, label: rp.name };
+    }
+    return null;
+  }
+
+  _nearestRoadCoord(val) {
+    const s = WORLD_CONFIG.CHUNK_SIZE;
+    return Math.round((val + 43) / s) * s - 43;
+  }
+
+  _computeRoadPath(px, pz, tx, tz) {
+    const dist = Math.hypot(tx - px, tz - pz);
+    if (dist < 28) {
+      return [{ x: px, z: pz }, { x: tx, z: tz }];
+    }
+    const rx1 = this._nearestRoadCoord(px);
+    const rz1 = this._nearestRoadCoord(pz);
+    const rx2 = this._nearestRoadCoord(tx);
+    const rz2 = this._nearestRoadCoord(tz);
+
+    // Choose nearest entry road axis from player
+    const pts = [{ x: px, z: pz }];
+    if (Math.abs(px - rx1) < Math.abs(pz - rz1)) {
+      pts.push({ x: rx1, z: pz });
+      pts.push({ x: rx1, z: rz2 });
+      pts.push({ x: rx2, z: rz2 });
+    } else {
+      pts.push({ x: px, z: rz1 });
+      pts.push({ x: rx2, z: rz1 });
+      pts.push({ x: rx2, z: rz2 });
+    }
+    pts.push({ x: tx, z: tz });
+    return pts;
+  }
+
+  _drawGpsRoute(ctx, originX, originZ, scale, playerPos, remotePlayers) {
+    const target = this._getTargetPos(remotePlayers);
+    if (!target) return;
+
+    const pts = this._computeRoadPath(playerPos.x, playerPos.z, target.x, target.z);
+    ctx.save();
+    ctx.strokeStyle = '#ffd166';
+    ctx.lineWidth = Math.max(2.5, 4.5 * Math.min(1, scale * 3));
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+    ctx.setLineDash([8, 5]);
+    ctx.beginPath();
+    for (let i = 0; i < pts.length; i++) {
+      const sx = (pts[i].x - originX) * scale;
+      const sz = (pts[i].z - originZ) * scale;
+      if (i === 0) ctx.moveTo(sx, sz);
+      else ctx.lineTo(sx, sz);
+    }
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Pulsing target ring
+    const tx = (target.x - originX) * scale;
+    const tz = (target.z - originZ) * scale;
+    const pulse = 6 + Math.sin(performance.now() * 0.008) * 2.5;
+    ctx.strokeStyle = '#2ce8f5';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(tx, tz, pulse, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
   }
 
   renderMini(playerPos, headingYaw, vehicles, npcs, remotePlayers, wantedLevel) {
@@ -56,7 +175,9 @@ export class Minimap {
     ctx.rotate(headingYaw);
 
     this._drawWorldGrid(ctx, playerPos.x, playerPos.z, range, scale, false);
-    this._drawEntities(ctx, playerPos.x, playerPos.z, scale, half, vehicles, npcs, remotePlayers);
+    this._drawGpsRoute(ctx, playerPos.x, playerPos.z, scale, playerPos, remotePlayers);
+    this._drawShops(ctx, playerPos.x, playerPos.z, scale, half, false);
+    this._drawEntities(ctx, playerPos.x, playerPos.z, scale, half, vehicles, npcs, remotePlayers, false);
 
     ctx.restore();
 
@@ -112,7 +233,9 @@ export class Minimap {
     );
     ctx.setLineDash([]);
 
-    this._drawEntities(ctx, this.panX, this.panZ, this.fullZoom, Math.max(w, h), vehicles, npcs, remotePlayers);
+    this._drawGpsRoute(ctx, this.panX, this.panZ, this.fullZoom, playerPos, remotePlayers);
+    this._drawShops(ctx, this.panX, this.panZ, this.fullZoom, Math.max(w, h), true);
+    this._drawEntities(ctx, this.panX, this.panZ, this.fullZoom, Math.max(w, h), vehicles, npcs, remotePlayers, true);
 
     const px = (playerPos.x - this.panX) * this.fullZoom;
     const pz = (playerPos.z - this.panZ) * this.fullZoom;
@@ -156,7 +279,7 @@ export class Minimap {
 
     const ir = WORLD_CONFIG.ISLAND_RADIUS;
     const roadW = Math.max(1.5, 14 * scale);
-    ctx.fillStyle = '#181421';
+    ctx.fillStyle = '#241e33';
     const minIslandCoord = -ir * chunk - chunk * 0.5;
     const maxIslandCoord = ir * chunk - chunk * 0.5;
     const spanPx = (maxIslandCoord - minIslandCoord) * scale;
@@ -181,7 +304,33 @@ export class Minimap {
     }
   }
 
-  _drawEntities(ctx, originX, originZ, scale, clipR, vehicles, npcs, remotePlayers) {
+  _drawShops(ctx, originX, originZ, scale, clipR, showLabels) {
+    for (const shop of SHOPS) {
+      const sx = (shop.x - originX) * scale;
+      const sz = (shop.z - originZ) * scale;
+      if (Math.abs(sx) > clipR || Math.abs(sz) > clipR) continue;
+
+      ctx.fillStyle = '#0d0618';
+      ctx.strokeStyle = '#ffd166';
+      ctx.lineWidth = 2;
+      ctx.fillRect(sx - 6, sz - 6, 12, 12);
+      ctx.strokeRect(sx - 6, sz - 6, 12, 12);
+
+      ctx.fillStyle = '#2ce8f5';
+      ctx.font = 'bold 9px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('$', sx, sz + 0.5);
+
+      if (showLabels) {
+        ctx.fillStyle = '#ffd166';
+        ctx.font = 'bold 10px sans-serif';
+        ctx.fillText('SHOP', sx, sz - 12);
+      }
+    }
+  }
+
+  _drawEntities(ctx, originX, originZ, scale, clipR, vehicles, npcs, remotePlayers, showLabels) {
     for (const npc of npcs) {
       if (npc.dead) continue;
       const dx = (npc.mesh.position.x - originX) * scale;
@@ -209,9 +358,19 @@ export class Minimap {
         const dz = (rp.pos.z - originZ) * scale;
         if (Math.abs(dx) > clipR || Math.abs(dz) > clipR) continue;
         ctx.fillStyle = '#4ade80';
+        ctx.strokeStyle = '#0d0618';
+        ctx.lineWidth = 1.5;
         ctx.beginPath();
-        ctx.arc(dx, dz, 4, 0, Math.PI * 2);
+        ctx.arc(dx, dz, showLabels ? 5.5 : 4, 0, Math.PI * 2);
         ctx.fill();
+        ctx.stroke();
+
+        if (showLabels) {
+          ctx.fillStyle = '#4ade80';
+          ctx.font = 'bold 10px sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText(rp.name, dx, dz - 10);
+        }
       }
     }
   }

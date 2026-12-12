@@ -1,31 +1,37 @@
 # VICE HORIZON
 
-A browser-based Vice City sunset-inspired open-world multiplayer game built with **Three.js**, **Rapier3D WASM**, **Vite**, and **WebSockets (`ws`)**, engineered for low-memory devices (4GB RAM / integrated graphics) and deployed as a **Node Web Service** on **Render** via **GitHub**.
+Low-memory Vice City sunset open-world multiplayer browser game built with **Three.js**, **Rapier3D WASM**, **Vite**, and **WebSockets (`ws`)** (flat root structure for easy GitHub Web UI upload & Render Web Service deployment).
 
-## File Map (Flat Repository Structure)
-- `server.js` — Node.js HTTP + `ws` WebSocket server serving `dist/` and managing max-5-player multiplayer rooms (state sync & PvP hit relay).
-- `NetworkManager.js` — WebSocket client handling Create/Join room, 20 Hz state sync, and PvP hit events.
-- `RemotePlayerManager.js` — Interpolates remote players (`HumanRig`), floating Nametag sprites, remote cars (`VehicleModels`), and melee PvP target detection.
-- `index.html` & `style.css` — Staged loading screen & 5-player room lobby, portrait-to-landscape prompt, Wasted overlay, HUD (HP bar, Wanted Stars, Room Badge, Minimap, Speedometer), Fullscreen Interactive Map modal, On-Foot joystick/buttons, and Driving controls (Left: `BRK`/`GAS`/`NOS`, Right: `◀`/`▶` steering).
-- `main.js` — DOM bindings, fullscreen + landscape lock, Solo/Create/Join lobby actions, virtual joystick, driving pedals/steering, and interactive map pan/zoom handlers.
-- `GameEngine.js` — Main game loop, Rapier + Three.js + Multiplayer orchestration, Wanted Level & Police rules, Nitro FOV, and HUD updates.
-- `worldConfig.js` — Deterministic 4km × 4km world constants, island radius, world border limit, memory/FPS scaling thresholds, and shadow/entity limits.
-- `prng.js` & `dispose.js` — Deterministic Mulberry32 PRNG/hash and strict Three.js geometry/material/texture disposal (preserving `userData.shared` assets).
-- `PhysicsWorld.js` — Rapier3D WASM wrapper with a single seamless global ground slab (preventing crossroad snags), building colliders, player capsule, and vehicle bodies.
-- `CityGenerator.js` — Procedural 100m × 100m Vice City island districts (`DOWNTOWN`, `BOULEVARD`, `SUBURBS`, `BEACH_STRIP`, and 4-sided `OCEAN`), shared window-grid textures, road markings, glowing neon signs, and instanced palms/streetlights.
-- `ChunkStreamer.js` — Minecraft + Distant Horizons streaming: 3×3 active ring with full geometry/physics + outer horizon silhouette ring.
-- `WorldBorder.js` — Minecraft-style proximity-fading neon diagonal-stripe world border around the ocean perimeter.
-- `SunsetAtmosphere.js`, `BlobShadows.js`, `PostProcessing.js`, `DynamicResolution.js` — Sunset sky dome, fog, player-only tight shadow map + instanced ground blob shadows, ACESFilmic + UnrealBloomPass, and auto resolution scaling targeting 16.6ms.
-- `HumanRig.js` — Shared sculpted low-poly articulated human rig and walk/sprint animations.
-- `PlayerController.js` — Player movement, auto-aligning car chase camera, 1st/3rd person toggle, melee punch, HP (`100`), knockback, and world border clamping.
-- `NPCManager.js` — Sidewalk-only NPC spawning, 5+ punch KO rule, counter-punching (`20` dmg), carjack driver retaliation, and Police officer spawns.
-- `VehicleModels.js` & `VehicleManager.js` — 3 sculpted car types (`CHEETAH` GT, `STINGER` Convertible, `POLICE` Cruiser), spinning/turning wheels, brake lights, and Police pursuit AI.
-- `Minimap.js` — Real GTA-style 2D radar + Fullscreen Zoom/Pan island map showing roads, ocean, cars, police, NPCs, and remote players.
-- `package.json`, `vite.config.js`, `render.yaml`, `.gitignore` — Vite build & Render Web Service deployment config.
+## Key Features
+- **4km × 4km Streamed Island World**: `2.2km × 2.2km` Vice City sunset island surrounded by animated ocean on all 4 sides + proximity-fading Minecraft-style World Border.
+- **GTA Weapon Inventory (Top-Right)**:
+  - **Fist**: Melee (18 dmg, 6 hits KO NPC).
+  - **Pistol**: Unlimited ammo, 70m range, 2 shots kill NPC, 4 shots kill player, crosshair.
+  - **Vice M4**: 100 max bullets, 135m range, tactical **Scope**, crosshair, 1st-person **reload animation** when equipping/picking up glowing ammo boxes (dropped by cops or found on sidewalks).
+  - **Katana**: Bought from Ammu-Vice Shop (`$300`), 2× Fist range, 1-shot kill NPC, glowing fading slash flair.
+- **Ammu-Vice Weapon Shops & Live GPS Routing**: 3 neon shops marked on the 2D Map (`$`). Tap any Shop or moving Remote Player on the Fullscreen Map to highlight a live shortest-road GPS route. Step into the glowing shop circle to buy weapons, ammo, or medkits with Cash earned from NPCs/Cops.
+- **Multiplayer (5-Player Cap)**: Create/Join room codes, floating Nametags, synced `HumanRig` animations & sculpted cars, **shared-car passenger seating** (sit in a friend's car), and PvP combat without triggering NPCs or Police.
+- **Vehicles & Police**: 3 sculpted car types (`CHEETAH`, `STINGER`, `POLICE`), **NITRO** works with or without GAS, police cars stop near the player and deploy cops on foot, 10-hit player durability, and rare armed NPCs with pistols.
 
-## Deploy on Render (Web Service)
-1. On **Render**, click **New + → Web Service** (not Static Site) and connect `8844hardik-dev/Vice-horizons`.
-2. Set:
-   - **Runtime**: `Node`
-   - **Build Command**: `npm install && npm run build`
-   - **Start Command**: `node server.js`
+## File Structure
+- `server.js` — Node HTTP static server (`dist/`) + WebSocket room server (5-player cap, state & PvP relay).
+- `NetworkManager.js` — Browser WebSocket client for room creation/joining and 20 Hz state sync.
+- `RemotePlayerManager.js` — Remote player interpolation, Nametags, passenger seating, and PvP hit detection.
+- `WeaponSystem.js` — Weapon specs (`FIST`, `PISTOL`, `M4`, `KATANA`), 1st-person viewmodel & reload animation, tracers, katana flair, and glowing ammo pickups.
+- `ShopManager.js` — 3 Ammu-Vice 3D shop kiosks and ground entry circles.
+- `GameEngine.js` — Main loop, combat/wanted logic, shop/ammo integration, dynamic resolution, and HUD updates.
+- `PlayerController.js` — Articulated player physics, Cash, 1st/3rd person cameras, held weapon props, and passenger riding mode.
+- `VehicleManager.js` — Vehicle physics, collision-free spawning, NITRO boost, and police dismount behavior.
+- `VehicleModels.js` — Sculpted low-poly 3D car models (`CHEETAH`, `STINGER`, `POLICE`).
+- `NPCManager.js` — Sidewalk-snapped pedestrians, rare armed NPCs, cops, and 10-hit player combat.
+- `HumanRig.js` — Articulated human rig & procedural locomotion animations.
+- `Minimap.js` — Tappable GTA 2D radar + fullscreen zoom/pan map with Shop icons, Player dots, and live GPS routing.
+- `CityGenerator.js` — Deterministic city chunks, brightened asphalt roads, windows, neon signs, palms, and ocean.
+- `SunsetAtmosphere.js` — Brightened Vice City sunset sky dome, hemisphere fill, and player-only shadow frustum.
+- `PostProcessing.js` — ACES Filmic tone mapping + UnrealBloomPass.
+- `WorldBorder.js` — Proximity-fading red/magenta world border grid.
+- `PhysicsWorld.js` — Rapier3D WASM world & seamless 4.4km ground slab.
+- `ChunkStreamer.js` — 3×3 active + 11×11 horizon chunk streaming with strict disposal.
+- `BlobShadows.js`, `DynamicResolution.js`, `dispose.js`, `prng.js`, `worldConfig.js` — Memory, shadows, PRNG, and config utilities.
+- `index.html`, `style.css`, `main.js` — Lobby, HUD, weapon drawer, shop modal, and dual-thumb touch/keyboard bindings.
+- `package.json`, `vite.config.js`, `render.yaml` — Build and Render Node Web Service configuration.

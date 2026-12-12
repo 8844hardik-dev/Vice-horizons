@@ -24,11 +24,53 @@
       <div class="wasted-text">WASTED</div>
     </div>
 
+    <!-- Crosshair & Scope Overlay -->
+    <div id="scope-overlay" class="scope-overlay hidden"></div>
+    <div id="crosshair" class="crosshair hidden">
+      <span></span><span></span><span></span><span></span>
+    </div>
+
+    <!-- Weapon Shop Modal (Ammu-Vice) -->
+    <div id="shop-modal" class="shop-modal hidden">
+      <div class="shop-card">
+        <div class="shop-header">
+          <div>
+            <div class="shop-title">AMMU-VICE</div>
+            <div id="shop-subtitle" class="shop-sub">WEAPONS &bull; AMMO &bull; GEAR</div>
+          </div>
+          <div id="shop-cash" class="shop-cash">$0</div>
+        </div>
+        <div class="shop-items">
+          <button id="buy-m4" class="shop-item" type="button">
+            <div><strong>VICE M4</strong><small>100 Bullets + Scope</small></div>
+            <span class="shop-price">$450</span>
+          </button>
+          <button id="buy-ammo" class="shop-item" type="button">
+            <div><strong>M4 BULLETS (+50)</strong><small>Refill Vice M4 Ammo</small></div>
+            <span class="shop-price">$120</span>
+          </button>
+          <button id="buy-katana" class="shop-item" type="button">
+            <div><strong>KATANA</strong><small>2x Range &bull; 1-Shot Kill</small></div>
+            <span class="shop-price">$300</span>
+          </button>
+          <button id="buy-medkit" class="shop-item" type="button">
+            <div><strong>MEDKIT (+50 HP)</strong><small>Restore Health</small></div>
+            <span class="shop-price">$80</span>
+          </button>
+        </div>
+        <button id="shop-close" class="shop-close-btn" type="button">EXIT SHOP</button>
+      </div>
+    </div>
+
     <!-- Fullscreen Interactive 2D World Map Modal -->
     <div id="map-modal" class="map-modal hidden">
       <div class="map-header">
-        <span>VICE HORIZON &bull; ISLAND MAP</span>
+        <div>
+          <span>VICE HORIZON &bull; ISLAND MAP</span>
+          <small class="map-hint">Tap Shop ($) or Player (Green) for Live GPS Route</small>
+        </div>
         <div class="map-actions">
+          <button id="map-clear-gps" class="hidden" type="button">CLEAR GPS</button>
           <button id="map-zoom-in" type="button">+</button>
           <button id="map-zoom-out" type="button">&minus;</button>
           <button id="map-center" type="button">CENTER</button>
@@ -50,7 +92,6 @@
         </div>
         <div id="loading-stage" class="loading-stage">Booting engine...</div>
 
-        <!-- Lobby Controls -->
         <div class="lobby-row">
           <input id="player-name-input" class="lobby-input" type="text" maxlength="14" placeholder="Your Name (e.g. Tommy)" value="Tommy" />
           <input id="room-code-input" class="lobby-input" type="text" maxlength="8" placeholder="Room Code (VH-XXXX)" />
@@ -65,11 +106,11 @@
 
         <div class="controls-grid">
           <div><span>Joystick / WASD</span> Move</div>
-          <div><span>Tap Minimap / M</span> Full Map</div>
-          <div><span>PUNCH / J</span> Melee (6 Hits KO)</div>
-          <div><span>CAR / E</span> Enter / Exit Car</div>
+          <div><span>Tap Minimap / M</span> Map &amp; GPS</div>
+          <div><span>Top-Right Box</span> Weapons (1-4)</div>
+          <div><span>CAR / E</span> Enter / Ride Together</div>
           <div><span>CAM / C</span> 1st / 3rd Person</div>
-          <div><span>Drive Mode</span> L: Gas/Brk/NOS &bull; R: Steer</div>
+          <div><span>Drive Mode</span> L: Gas/Brk/NITRO &bull; R: Steer</div>
         </div>
       </div>
     </div>
@@ -79,7 +120,7 @@
       <div class="hud-top-left">
         <canvas id="minimap-canvas" class="minimap-canvas" width="112" height="112" title="Tap for Full Map"></canvas>
         <div class="hud-meta">
-          <div class="hud-logo">VICE HORIZON</div>
+          <div class="hud-logo">VICE HORIZON <span id="cash-display" class="cash-display">$0</span></div>
           <div class="hp-track"><div id="hp-fill" class="hp-fill"></div></div>
           <div class="hud-badges">
             <div id="hud-mode" class="hud-pill">ON FOOT</div>
@@ -90,13 +131,38 @@
         </div>
       </div>
 
-      <div id="perf-panel" class="hud-top-right">
-        <div class="perf-row"><span>FPS</span><strong id="stat-fps">--</strong></div>
-        <div class="perf-row"><span>RES</span><strong id="stat-res">100%</strong></div>
-        <div class="perf-row"><span>CHUNK</span><strong id="stat-chunk">0, 0</strong></div>
-        <div class="perf-row"><span>GEO / TEX</span><strong id="stat-mem">0 / 0</strong></div>
-        <div class="perf-row"><span>DRAW</span><strong id="stat-calls">0</strong></div>
+      <!-- Top-Right GTA Weapon Inventory -->
+      <div class="hud-top-right-wrap">
+        <button id="weapon-hud-btn" class="weapon-hud-btn" type="button">
+          <span class="weapon-tag">WEAPON</span>
+          <strong id="weapon-hud-label">FIST</strong>
+        </button>
+
+        <div id="weapon-drawer" class="weapon-drawer hidden">
+          <button class="weapon-slot" data-weapon="FIST" type="button">
+            <strong>FIST</strong><span>MELEE</span>
+          </button>
+          <button class="weapon-slot" data-weapon="PISTOL" type="button">
+            <strong>PISTOL</strong><span>&infin;</span>
+          </button>
+          <button class="weapon-slot" data-weapon="M4" type="button">
+            <strong>VICE M4</strong><span id="slot-m4-info">SHOP $450</span>
+          </button>
+          <button class="weapon-slot" data-weapon="KATANA" type="button">
+            <strong>KATANA</strong><span id="slot-katana-info">SHOP $300</span>
+          </button>
+        </div>
+
+        <div id="perf-panel" class="hud-top-right hidden">
+          <div class="perf-row"><span>FPS</span><strong id="stat-fps">--</strong></div>
+          <div class="perf-row"><span>RES</span><strong id="stat-res">100%</strong></div>
+          <div class="perf-row"><span>CHUNK</span><strong id="stat-chunk">0, 0</strong></div>
+          <div class="perf-row"><span>GEO / TEX</span><strong id="stat-mem">0 / 0</strong></div>
+          <div class="perf-row"><span>DRAW</span><strong id="stat-calls">0</strong></div>
+        </div>
       </div>
+
+      <div id="hud-toast" class="hud-toast hidden"></div>
 
       <div id="speedometer" class="hud-bottom-right hidden">
         <span id="stat-speed">0</span>
@@ -110,6 +176,7 @@
         </div>
 
         <div class="action-cluster">
+          <button id="btn-scope" class="action-btn btn-scope hidden" type="button">SCOPE</button>
           <button id="btn-cam" class="action-btn btn-cam" type="button">3RD</button>
           <button id="btn-car" class="action-btn btn-car hidden" type="button">CAR</button>
           <button id="btn-sprint" class="action-btn btn-sprint" type="button">RUN</button>
@@ -123,7 +190,7 @@
         <div class="drive-left">
           <button id="btn-brake" class="drive-btn btn-brake" type="button">BRK</button>
           <button id="btn-accel" class="drive-btn btn-accel" type="button">GAS</button>
-          <button id="btn-nitro" class="drive-btn btn-nitro" type="button">NOS</button>
+          <button id="btn-nitro" class="drive-btn btn-nitro" type="button">NITRO</button>
         </div>
 
         <div class="drive-right">
@@ -136,6 +203,12 @@
             <button id="btn-steer-right" class="steer-btn" type="button">&#9654;</button>
           </div>
         </div>
+      </div>
+
+      <!-- Passenger Controls (when riding in a friend's car) -->
+      <div id="passenger-bar" class="passenger-bar hidden">
+        <button id="btn-pass-cam" class="action-btn btn-cam" type="button">3RD</button>
+        <button id="btn-pass-exit" class="action-btn btn-car" type="button">EXIT</button>
       </div>
     </div>
 

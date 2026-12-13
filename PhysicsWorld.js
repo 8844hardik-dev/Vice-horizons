@@ -89,6 +89,17 @@ export class PhysicsWorld {
     return { body, collider };
   }
 
+  createStaticBox(x, y, z, w, h, d) {
+    if (!this.world) return null;
+    const rbDesc = this.RAPIER.RigidBodyDesc.fixed().setTranslation(x, y, z);
+    const body = this.world.createRigidBody(rbDesc);
+    const col = this.RAPIER.ColliderDesc.cuboid(w * 0.5, h * 0.5, d * 0.5)
+      .setFriction(0.2)
+      .setRestitution(0.05);
+    this.world.createCollider(col, body);
+    return body;
+  }
+
   removeBody(body) {
     if (body && this.world) {
       this.world.removeRigidBody(body);

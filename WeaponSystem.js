@@ -230,8 +230,8 @@ export class WeaponSystem {
     this.camera.add(this.fpGroup);
 
     const spots = [
-      [-31, -10], [46, -20], [-31, 45], [52, 52],
-      [-131, -30], [146, -30], [-31, -130], [46, 140]
+      [-331, -410], [-431, -520], [-231, -345], [-531, 352],
+      [569, -430], [669, 570], [469, -130], [569, 140]
     ];
     for (const [x, z] of spots) {
       this.spawnAmmoPickup(x, z, 25);

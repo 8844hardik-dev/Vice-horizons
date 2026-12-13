@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { createHumanRig, animateHumanWalk } from './HumanRig.js';
 import { buildVehicleMesh } from './VehicleModels.js';
 import { buildHelicopterMesh } from './Helicopter.js';
+import { buildSusanooMesh } from './SusanooSystem.js';
 
 const REMOTE_SHIRTS = ['#ff3e8a', '#ffd166', '#2ce8f5', '#c77dff', '#ff8c42'];
 
@@ -72,6 +73,8 @@ export class RemotePlayerManager {
       carType: null,
       heliBuilt: null,
       inHeli: false,
+      susanooMesh: null,
+      susanooActive: false,
       carColor: '#2ce8f5',
       carWheels: [],
       targetPos: new THREE.Vector3(initialState?.x || -43, initialState?.y || 0, initialState?.z || -43),
@@ -115,6 +118,14 @@ export class RemotePlayerManager {
     }
 
     p.inHeli = Boolean(state.inHeli);
+    p.susanooActive = Boolean(state.susanooActive);
+    if (p.susanooActive && !p.susanooMesh) {
+      p.susanooMesh = buildSusanooMesh().group;
+      p.humanMesh.add(p.susanooMesh);
+    }
+    if (p.susanooMesh) {
+      p.susanooMesh.visible = p.susanooActive && !p.inCar && !p.inHeli;
+    }
     p.inCar = Boolean(state.inCar);
     p.isPassenger = Boolean(state.isPassenger);
     p.ridingHostId = state.ridingHostId || null;

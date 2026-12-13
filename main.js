@@ -39,6 +39,9 @@ const btnSprint = document.getElementById('btn-sprint');
 const btnCar = document.getElementById('btn-car');
 const btnCam = document.getElementById('btn-cam');
 const btnScope = document.getElementById('btn-scope');
+const btnDrink = document.getElementById('btn-drink');
+const btnSusanoo = document.getElementById('btn-susanoo');
+const btnMission = document.getElementById('btn-mission');
 
 const btnBrake = document.getElementById('btn-brake');
 const btnAccel = document.getElementById('btn-accel');
@@ -78,6 +81,9 @@ const ui = {
   heliDespawnBadge: document.getElementById('heli-despawn-badge'),
   passengerBar: document.getElementById('passenger-bar'),
   btnCar,
+  btnDrink,
+  btnSusanoo,
+  btnMission,
   btnCam,
   btnDriveCam,
   btnScope,
@@ -154,11 +160,13 @@ function launchGame() {
 }
 
 enterBtn.addEventListener('click', () => {
+  engine.sound.unlock();
   requestFullscreenAndLandscape();
   launchGame();
 });
 
 async function handleMultiplayer(mode) {
+  engine.sound.unlock();
   requestFullscreenAndLandscape();
   lobbyError.classList.add('hidden');
   const name = playerNameInput.value.trim() || 'Tommy';
@@ -446,7 +454,7 @@ function bindHoldButton(el, onDown, onUp) {
   });
 }
 
-bindHoldButton(btnPunch, () => engine.player?.triggerAttack(engine.weapons, engine.camera), () => {});
+bindHoldButton(btnPunch, () => engine.performPlayerAttack(), () => {});
 bindHoldButton(
   btnJump,
   () => { if (engine.player) engine.player.touchJump = true; },
@@ -493,6 +501,9 @@ bindTap(btnExitCar, () => engine.toggleVehicle());
 bindTap(btnCam, () => engine.toggleCamera());
 bindTap(btnDriveCam, () => engine.toggleCamera());
 bindTap(btnScope, () => engine.toggleScope());
+bindTap(btnDrink, () => engine.orderClubDrink());
+bindTap(btnSusanoo, () => engine.activateSusanoo());
+bindTap(btnMission, () => engine.startSusanooMission());
 bindTap(btnPassCam, () => engine.toggleCamera());
 bindTap(btnPassExit, () => engine.toggleVehicle());
 
@@ -594,6 +605,6 @@ heliJoyZone.addEventListener('mousedown', (e) => { heliJoyMouse = true; updateHe
 window.addEventListener('mousemove', (e) => { if (heliJoyMouse) updateHeliJoy(e.clientX, e.clientY); });
 window.addEventListener('mouseup', () => { if (heliJoyMouse) { heliJoyMouse = false; resetHeliJoy(); } });
 
-bindTap(btnHeliFire, () => engine.helicopter?.fireMissile(engine.camera));
+bindTap(btnHeliFire, () => { engine.helicopter?.fireMissile(engine.camera); engine.sound.playMissile(); });
 bindTap(btnHeliCam, () => engine.toggleCamera());
 bindTap(btnHeliExit, () => engine.toggleVehicle());

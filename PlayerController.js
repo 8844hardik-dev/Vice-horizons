@@ -33,9 +33,16 @@ export class PlayerController {
       prop.visible = false;
       this.parts.rightElbow.add(prop);
     }
+    this.drinkGlass = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.05, 0.04, 0.14, 8),
+      new THREE.MeshBasicMaterial({ color: '#2ce8f5', transparent: true, opacity: 0.85 })
+    );
+    this.drinkGlass.position.set(0, -0.26, 0.05);
+    this.drinkGlass.visible = false;
+    this.parts.rightElbow.add(this.drinkGlass);
 
-    const startX = -43;
-    const startZ = -43;
+    const startX = -343;
+    const startZ = -443;
     const { body } = physicsWorld.createDynamicCapsule(startX, 1.5, startZ, 0.55, 0.35, 75);
     this.body = body;
     this.position = new THREE.Vector3(startX, 1.5, startZ);
@@ -43,6 +50,11 @@ export class PlayerController {
     this.hp = 100;
     this.maxHp = 100;
     this.cash = 0;
+    this.damageMultiplier = 1.0;
+    this.susanooActive = false;
+    this.speedBoostTimer = 0;
+    this.drinkTimer = 0;
+    this._onDrinkDone = null;
     this.onWasted = null;
 
     this.yaw = 0;
@@ -111,9 +123,18 @@ export class PlayerController {
     return true;
   }
 
+  startDrinkAnimation(onDone) {
+    if (this.drinkTimer > 0) return false;
+    this.drinkTimer = 2.2;
+    this._onDrinkDone = onDone;
+    this.drinkGlass.visible = true;
+    return true;
+  }
+
   takeDamage(amount, bypassVehicle = false) {
     if (!bypassVehicle && (this.inVehicle || this.inHelicopter || this.ridingRemote)) return;
-    this.hp = Math.max(0, this.hp - amount);
+    const finalDmg = amount >= 900 ? amount : amount * this.damageMultiplier;
+    this.hp = Math.max(0, this.hp - finalDmg);
     if (this.hp <= 0 && this.onWasted) {
       this.onWasted();
     }
@@ -128,7 +149,7 @@ export class PlayerController {
   respawn() {
     this.hp = this.maxHp;
     if (this.inVehicle || this.inHelicopter || this.ridingRemote) this.exitVehicle();
-    this.body.setTranslation({ x: -43, y: 1.5, z: -43 }, true);
+    this.body.setTranslation({ x: -343, y: 1.5, z: -443 }, true);
     this.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
   }
 
@@ -321,6 +342,27 @@ export class PlayerController {
 
   update(dt, camera) {
     if (this._jumpCooldown > 0) this._jumpCooldown -= dt;
+    if (this.speedBoostTimer > 0) this.speedBoostTimer = Math.max(0, this.speedBoostTimer - dt);
+    if (this.drinkTimer > 0) {
+      this.drinkTimer -= dt;
+      const p = 1 - Math.max(0, this.drinkTimer) / 2.2;
+      const lift = p < 0.35 ? p / 0.35 : p < 0.72 ? 1 : (1 - p) / 0.28;
+      this.parts.rightArm.rotation.x = -1.4 * lift;
+      this.parts.rightElbow.rotation.x = -1.35 * lift;
+      this.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
+      const pos = this.body.translation();
+      this.position.set(pos.x, pos.y - 0.9, pos.z);
+      this.mesh.position.copy(this.position);
+      this._updateFootCamera(camera);
+      if (this.drinkTimer <= 0) {
+        this.drinkGlass.visible = false;
+        this.hp = this.maxHp;
+        this.speedBoostTimer = 15.0;
+        if (this._onDrinkDone) this._onDrinkDone();
+        this._onDrinkDone = null;
+      }
+      return;
+    }
     if (this.attackCooldown > 0) this.attackCooldown -= dt;
     if (this.shootPoseTimer > 0) this.shootPoseTimer -= dt;
 
@@ -366,7 +408,7 @@ export class PlayerController {
 
     const sprinting = this.touchSprint || this.keys.has('ShiftLeft') || this.keys.has('ShiftRight');
     this.isSprinting = sprinting;
-    const maxSpeed = sprinting ? 11.5 : 6.4;
+    const maxSpeed = (sprinting ? 11.5 : 6.4) * (this.speedBoostTimer > 0 ? 1.35 : 1.0);
 
     const sin = Math.sin(this.cameraYaw);
     const cos = Math.cos(this.cameraYaw);
@@ -474,6 +516,14 @@ export class PlayerController {
   }
 
   _updateFootCamera(camera) {
+    if (this.drinkTimer > 0) {
+      const sideX = Math.cos(this.yaw) * 2.6;
+      const sideZ = -Math.sin(this.yaw) * 2.6;
+      camera.position.lerp(new THREE.Vector3(this.position.x + sideX, this.position.y + 1.5, this.position.z + sideZ), 0.2);
+      camera.lookAt(this.position.x, this.position.y + 1.25, this.position.z);
+      return;
+    }
+
     const lookDir = new THREE.Vector3(
       -Math.sin(this.cameraYaw) * Math.cos(this.cameraPitch),
       -Math.sin(this.cameraPitch),
@@ -487,7 +537,7 @@ export class PlayerController {
       return;
     }
 
-    if (this.isAimWeapon) {
+    if (this.isAimWeapon || this.susanooActive) {
       // Over-the-right-shoulder GTA aim camera: crosshair stays clear of the player body
       const rightX = Math.cos(this.cameraYaw);
       const rightZ = -Math.sin(this.cameraYaw);

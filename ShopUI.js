@@ -152,6 +152,10 @@ export function openShopModal(shop, engine, onInventoryChange) {
             <div><strong>SPIDER CLAW</strong><small>Pull Cars/NPCs &bull; Web Swing</small></div>
             <span class="shop-price">$350</span>
           </button>
+          <button id="buy-susanoo" class="shop-item" type="button">
+            <div><strong>SASUKE SUSANOO</strong><small>30s Ultimate &bull; 90% Armor &bull; 50m Slash</small></div>
+            <span class="shop-price">$1500</span>
+          </button>
           <button id="buy-medkit" class="shop-item" type="button">
             <div><strong>MEDKIT (+50 HP)</strong><small>Restore Health</small></div>
             <span class="shop-price">$80</span>
@@ -177,6 +181,7 @@ export function openShopModal(shop, engine, onInventoryChange) {
     const ammoBtn = modalEl.querySelector('#buy-ammo');
     const katanaBtn = modalEl.querySelector('#buy-katana');
     const clawBtn = modalEl.querySelector('#buy-claw');
+    const susanooBtn = modalEl.querySelector('#buy-susanoo');
     const medBtn = modalEl.querySelector('#buy-medkit');
 
     wireFocus(m4Btn, 'm4');
@@ -226,6 +231,14 @@ export function openShopModal(shop, engine, onInventoryChange) {
       refresh();
     });
 
+    susanooBtn.addEventListener('click', () => {
+      if (engine.susanoo && !engine.susanoo.unlocked && engine.player.spendCash(1500)) {
+        engine.susanoo.unlocked = true;
+        engine.showToast('SASUKE SUSANOO UNLOCKED!');
+      }
+      refresh();
+    });
+
     medBtn.addEventListener('click', () => {
       if (engine.player.hp < 100 && engine.player.spendCash(80)) {
         engine.player.hp = Math.min(100, engine.player.hp + 50);
@@ -242,6 +255,7 @@ export function openShopModal(shop, engine, onInventoryChange) {
     modalEl.querySelector('#buy-ammo').disabled = !engine.weapons.unlocked.M4 || engine.weapons.m4Ammo >= 100 || engine.player.cash < 120;
     modalEl.querySelector('#buy-katana').disabled = engine.weapons.unlocked.KATANA || engine.player.cash < 300;
     modalEl.querySelector('#buy-claw').disabled = engine.weapons.unlocked.CLAW || engine.player.cash < 350;
+    modalEl.querySelector('#buy-susanoo').disabled = (engine.susanoo && engine.susanoo.unlocked) || engine.player.cash < 1500;
     modalEl.querySelector('#buy-medkit').disabled = engine.player.hp >= 100 || engine.player.cash < 80;
     drawInteriorScene(modalEl.querySelector('#shop-interior-canvas'), engine.weapons.unlocked, engine.player.cash);
   }

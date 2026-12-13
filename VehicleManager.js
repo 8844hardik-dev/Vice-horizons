@@ -212,13 +212,13 @@ export class VehicleManager {
     const initialSpots = [
       { x: -43, z: -20, yaw: 0 },
       { x: 57, z: -43, yaw: Math.PI * 0.5 },
-      { x: -143, z: -43, yaw: Math.PI * 0.5 },
-      { x: -43, z: 57, yaw: 0 },
-      { x: 57, z: 57, yaw: Math.PI * 0.5 },
-      { x: -143, z: 57, yaw: 0 },
-      { x: -43, z: -125, yaw: 0 },
-      { x: 157, z: -43, yaw: Math.PI * 0.5 },
-      { x: 57, z: -143, yaw: 0 }
+      { x: -343, z: -420, yaw: Math.PI * 0.5 },
+      { x: -443, z: -443, yaw: 0 },
+      { x: -243, z: -443, yaw: Math.PI * 0.5 },
+      { x: -343, z: -543, yaw: 0 },
+      { x: -543, z: -343, yaw: 0 },
+      { x: 557, z: -443, yaw: Math.PI * 0.5 },
+      { x: 657, z: 557, yaw: 0 }
     ];
 
     for (let i = 0; i < WORLD_CONFIG.MAX_VEHICLES; i++) {

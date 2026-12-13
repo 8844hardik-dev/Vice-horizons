@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 
 export const SHOPS = [
-  { id: 'shop_downtown', name: 'AMMU-VICE DOWNTOWN', x: -30, z: -30 },
-  { id: 'shop_east', name: 'AMMU-VICE EASTSIDE', x: 170, z: -30 },
-  { id: 'shop_south', name: 'AMMU-VICE SUNSET', x: -30, z: 170 }
+  { id: 'shop_downtown', name: 'AMMU-VICE DOWNTOWN', x: -330, z: -530 },
+  { id: 'shop_beach', name: 'AMMU-VICE OCEAN BEACH', x: 670, z: 570 },
+  { id: 'shop_havana', name: 'AMMU-VICE HAVANA', x: -530, z: 370 }
 ];
 
 function createShopSignTexture() {

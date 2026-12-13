@@ -16,6 +16,9 @@ import { WeaponSystem } from './WeaponSystem.js';
 import { ShopManager } from './ShopManager.js';
 import { MilitaryBase } from './MilitaryBase.js';
 import { Helicopter } from './Helicopter.js';
+import { SoundManager } from './SoundManager.js';
+import { ClubInterior } from './ClubInterior.js';
+import { SusanooSystem } from './SusanooSystem.js';
 
 export class GameEngine {
   constructor(canvas, ui) {
@@ -65,6 +68,9 @@ export class GameEngine {
     this.shops = null;
     this.militaryBase = null;
     this.helicopter = null;
+    this.sound = new SoundManager();
+    this.club = null;
+    this.susanoo = null;
     this.minimap = ui.minimapCanvas ? new Minimap(ui.minimapCanvas, ui.fullMapCanvas) : null;
 
     this.network = new NetworkManager();
@@ -115,7 +121,37 @@ export class GameEngine {
     this.shops = new ShopManager(this.scene);
     this.militaryBase = new MilitaryBase(this.scene, this.physicsWorld);
     this.helicopter = new Helicopter(this.scene, this.physicsWorld);
+    this.club = new ClubInterior(this.scene, this.physicsWorld);
+    this.susanoo = new SusanooSystem(this.scene);
     this.remotePlayers = new RemotePlayerManager(this.scene);
+
+    this.club.onEnterClub = () => {
+      this.chunkStreamer.paused = true;
+      this.showToast('WELCOME TO CLUB MALIBU!', 2.4);
+    };
+    this.club.onExitClub = () => {
+      this.chunkStreamer.paused = false;
+      this.showToast('EXITED CLUB • GUARDS CLEARED', 2.2);
+    };
+    this.club.onGuardShoot = (from, to) => {
+      this.weapons.spawnTracer(from, to, '#ff2a85');
+      this.sound.playShot('PISTOL');
+    };
+    this.club.onHitPlayer = (dmg) => {
+      this.player.takeDamage(dmg);
+    };
+
+    this.susanoo.onEnemyShoot = (from, to) => {
+      this.weapons.spawnTracer(from, to, '#ff2a55');
+      this.sound.playShot('M4');
+    };
+    this.susanoo.onHitPlayer = (dmg) => {
+      this.player.takeDamage(dmg);
+    };
+    this.susanoo.onMissionComplete = () => {
+      this.player.addCash(1000);
+      this.showToast('SYNDICATE RAID COMPLETE! +$1000 & FASTER COOLDOWN!', 3.6);
+    };
 
     this._wireNetwork();
 
@@ -137,6 +173,7 @@ export class GameEngine {
       this.player.takeDamage(dmg, true);
     };
     this.helicopter.onExplode = (pos, radius) => {
+      this.sound.playExplosion();
       this.militaryBase.explodeAt(pos, radius);
       const r2 = radius * radius;
       for (const npc of this.npcs.npcs) {
@@ -189,6 +226,10 @@ export class GameEngine {
     };
 
     this.player.onMeleeHit = (origin, fwdDir, spec) => {
+      this.sound.playShot(spec.id);
+      if (this.club.inClub) {
+        this.club.tryAttackInside(origin, fwdDir, spec.range, spec.npcDmg);
+      }
       const cause = spec.id === 'KATANA' ? 'katana' : 'punch';
       this.npcs.tryHit(origin, fwdDir, spec.range, spec.npcDmg, cause);
       this.militaryBase.tryMeleeGuard(origin, fwdDir, spec.range, spec.npcDmg);
@@ -201,6 +242,10 @@ export class GameEngine {
     };
 
     this.player.onShootHit = (rayOrigin, rayDir, spec) => {
+      this.sound.playShot(spec.id);
+      if (this.club.inClub) {
+        this.club.tryAttackInside(rayOrigin, rayDir, spec.range, spec.npcDmg);
+      }
       const hackHit = this.militaryBase.tryShootHackBox(rayOrigin, rayDir, spec.range);
       const guardRes = this.militaryBase.tryShootGuard(rayOrigin, rayDir, spec.range, spec.npcDmg);
       const npcRes = this.npcs.tryShootHit(rayOrigin, rayDir, spec.range, spec.npcDmg, 'gun');
@@ -431,7 +476,68 @@ export class GameEngine {
 
   toggleScope() {
     if (!this.weapons || this.paused) return;
+    if (this.susanoo && this.susanoo.active) {
+      this.triggerSusanooShockwave();
+      return;
+    }
     this.weapons.toggleScope();
+  }
+
+  orderClubDrink() {
+    if (!this.club || !this.club.isNearBar(this.player.position)) return;
+    if (!this.player.spendCash(40)) {
+      this.showToast('NEED $40 FOR A VICE DRINK!');
+      return;
+    }
+    this.player.startDrinkAnimation(() => {
+      this.showToast('REFRESHED! +100 HP & SPEED BOOST!', 2.6);
+    });
+  }
+
+  activateSusanoo() {
+    if (!this.susanoo || this.paused) return;
+    if (!this.susanoo.unlocked && !this.susanoo.missionActive) {
+      this.showToast('BUY SASUKE SUSANOO ($1500) AT AMMU-VICE!');
+      return;
+    }
+    if (this.susanoo.activate(this.player.position, this.vehicles.vehicles, this.npcs.npcs, this.sound)) {
+      this.showToast('SUSANOO AWAKENED! (30s • 90% ARMOR)', 2.8);
+    } else if (this.susanoo.cooldownTimer > 0) {
+      this.showToast(`SUSANOO COOLDOWN: ${Math.ceil(this.susanoo.cooldownTimer)}s`);
+    }
+  }
+
+  triggerSusanooShockwave() {
+    if (!this.susanoo || !this.susanoo.active) return;
+    if (this.susanoo.performShockwave(this.player.position, this.vehicles.vehicles, this.npcs.npcs, this.remotePlayers.players, this.network, this.sound)) {
+      this.showToast('20M PURPLE SHOCKWAVE!', 1.8);
+    }
+  }
+
+  startSusanooMission() {
+    if (!this.susanoo || this.paused || this.club.inClub) return;
+    if (this.susanoo.startMission(this.player.position, this.sound)) {
+      this.showToast('SYNDICATE RAID STARTED! CLEAR 3 WAVES!', 3.2);
+    }
+  }
+
+  performPlayerAttack() {
+    if (!this.player || this.paused) return;
+    if (this.susanoo && this.susanoo.active) {
+      const rayDir = new THREE.Vector3(0, 0, -1).applyQuaternion(this.camera.quaternion).normalize();
+      this.player.yaw = Math.atan2(rayDir.x, rayDir.z);
+      this.susanoo.performSlash(
+        this.player.position,
+        rayDir,
+        this.vehicles.vehicles,
+        this.npcs.npcs,
+        this.remotePlayers.players,
+        this.network,
+        this.sound
+      );
+      return;
+    }
+    this.player.triggerAttack(this.weapons, this.camera);
   }
 
   toggleCamera() {
@@ -499,9 +605,15 @@ export class GameEngine {
       if (this.paused) return;
       if (e.code === 'KeyE' || e.code === 'KeyF') this.toggleVehicle();
       if (e.code === 'KeyJ') {
-        if (this.player.inHelicopter) this.helicopter.fireMissile(this.camera);
-        else this.player.triggerAttack(this.weapons, this.camera);
+        if (this.player.inHelicopter) {
+          this.helicopter.fireMissile(this.camera);
+          this.sound.playMissile();
+        } else {
+          this.performPlayerAttack();
+        }
       }
+      if (e.code === 'KeyU') this.activateSusanoo();
+      if (e.code === 'KeyN') this.startSusanooMission();
       if (e.code === 'KeyR' && this.weapons.current === 'M4' && this.weapons.m4Ammo > 0) this.weapons.triggerReload();
       if (e.code === 'KeyV') this.toggleScope();
       if (e.code === 'KeyC') this.toggleCamera();
@@ -598,6 +710,20 @@ export class GameEngine {
 
         this.blobShadows.beginFrame();
         this.chunkStreamer.collectPropShadows(this.blobShadows);
+        this.club.update(dt, this.player, Boolean(this.player.inVehicle || this.player.inHelicopter));
+        this.susanoo.update(dt, this.player.position, this.player.yaw);
+        this.player.susanooActive = this.susanoo.active;
+        this.player.damageMultiplier = this.susanoo.active ? 0.1 : 1.0;
+
+        this.sound.updateVehicleAudio(
+          Boolean(this.player.inVehicle),
+          this.player.inVehicle?.type,
+          this.player.inVehicle?.speedKmh || 0,
+          boosting,
+          Boolean(this.player.inHelicopter),
+          this.helicopter.rotorSpin
+        );
+
         this.militaryBase.update(dt, this.player.position, this.player);
         this.helicopter.update(dt, this.player.keys, this.player.heliInput, this.wantedLevel, this.chunkStreamer);
         this.vehicles.update(
@@ -623,6 +749,7 @@ export class GameEngine {
             sprinting: this.player.isSprinting,
             punching: this.player.punchTimer > 0.15,
             inHeli: Boolean(this.player.inHelicopter),
+            susanooActive: Boolean(this.susanoo.active),
             inCar: inAnyCar,
             isPassenger: Boolean(this.player.ridingRemote),
             ridingHostId: this.player.ridingRemote?.id || null,
@@ -728,7 +855,7 @@ export class GameEngine {
       this.ui.passengerBar.classList.toggle('hidden', !isPassenger);
     }
 
-    const showCrosshair = inHeli || (!inCar && (spec.id === 'PISTOL' || spec.id === 'M4' || spec.id === 'CLAW'));
+    const showCrosshair = inHeli || this.susanoo.active || (!inCar && (spec.id === 'PISTOL' || spec.id === 'M4' || spec.id === 'CLAW'));
     if (this.ui.crosshair) {
       this.ui.crosshair.classList.toggle('hidden', !showCrosshair);
       this.ui.crosshair.classList.toggle('scoped', !inHeli && this.weapons.scoped);
@@ -737,8 +864,29 @@ export class GameEngine {
       this.ui.scopeOverlay.classList.toggle('hidden', !(!inHeli && showCrosshair && this.weapons.scoped));
     }
     if (this.ui.btnScope) {
-      this.ui.btnScope.classList.toggle('hidden', inCar || spec.id !== 'M4');
-      this.ui.btnScope.classList.toggle('active', this.weapons.scoped);
+      const showSpecial = this.susanoo.active || (!inCar && spec.id === 'M4');
+      this.ui.btnScope.classList.toggle('hidden', !showSpecial);
+      this.ui.btnScope.textContent = this.susanoo.active ? 'SHOCK' : 'SCOPE';
+      this.ui.btnScope.classList.toggle('active', this.weapons.scoped || this.susanoo.active);
+    }
+    if (this.ui.btnDrink) {
+      this.ui.btnDrink.classList.toggle('hidden', !this.club.isNearBar(this.player.position));
+    }
+    if (this.ui.btnSusanoo) {
+      this.ui.btnSusanoo.classList.toggle('hidden', inCar || inHeli || (!this.susanoo.unlocked && !this.susanoo.active));
+      if (this.susanoo.active) {
+        this.ui.btnSusanoo.textContent = this.susanoo.missionActive ? `WAVE ${this.susanoo.missionWave}` : `${Math.ceil(this.susanoo.activeTimer)}s`;
+      } else if (this.susanoo.cooldownTimer > 0) {
+        this.ui.btnSusanoo.textContent = `CD ${Math.ceil(this.susanoo.cooldownTimer)}s`;
+      } else {
+        this.ui.btnSusanoo.textContent = 'SUSANOO';
+      }
+      this.ui.btnSusanoo.classList.toggle('active', this.susanoo.active);
+    }
+    if (this.ui.btnMission) {
+      this.ui.btnMission.classList.toggle('hidden', inCar || inHeli || this.club.inClub);
+      this.ui.btnMission.textContent = this.susanoo.missionActive ? `WAVE ${this.susanoo.missionWave}/3` : 'MISSION';
+      this.ui.btnMission.classList.toggle('active', this.susanoo.missionActive);
     }
 
     if (inHeli) {

@@ -14,14 +14,38 @@ const PASTEL_PALETTE = [
 const NEON_PALETTE = ['#ff2a85', '#2ce8f5', '#ffb703', '#ff5400'];
 const NEON_SIGNS = ['VICE', 'CLUB', 'OCEAN', 'HOTEL', 'SUNSET', 'PALM'];
 
+export const BAY_BRIDGES_CZ = [-4, 2, 7];
+
+export function isBridgeChunk(cx, cz) {
+  return cx >= -1 && cx <= 2 && BAY_BRIDGES_CZ.includes(cz);
+}
+
 export function getDistrict(cx, cz) {
   const r = WORLD_CONFIG.ISLAND_RADIUS;
   if (cx < -r || cx >= r || cz < -r || cz >= r) return 'OCEAN';
-  if (cx <= -r + 1 || cx >= r - 2 || cz <= -r + 1 || cz >= r - 2) return 'BEACH_STRIP';
-  const distFromCenter = Math.hypot(cx, cz);
-  if (distFromCenter <= 4.5) return 'DOWNTOWN';
-  if (cx % 3 === 0 || cz % 3 === 0) return 'BOULEVARD';
-  return 'SUBURBS';
+
+  // Ocean Bay (Central Channel separating Mainland & Vice Beach)
+  if (cx >= -1 && cx <= 2) {
+    if (cx >= 0 && cx <= 1 && cz >= -5 && cz <= -3) return 'PRAWN_ISLAND';
+    if (cx >= 0 && cx <= 1 && cz >= 1 && cz <= 3) return 'STARFISH_ISLAND';
+    return 'OCEAN';
+  }
+
+  // West Island: Vice City Mainland
+  if (cx <= -2) {
+    if (cx <= -10) return 'BEACH_STRIP';
+    if (cz >= 7) return cx <= -7 ? 'AIRPORT' : 'VICEPORT';
+    if (cz <= -5) return 'DOWNTOWN';
+    if (cz <= 1) return 'LITTLE_HAITI';
+    return 'LITTLE_HAVANA';
+  }
+
+  // East Island: Vice City Beach
+  if (cx >= 9 || cz <= -10 || cz >= 9) return 'BEACH_STRIP';
+  if (cz <= -4) return 'VICE_POINT';
+  if (cx <= 6 && cz <= 1) return 'LEAF_LINKS';
+  if (cz <= 3) return 'WASHINGTON_BEACH';
+  return 'OCEAN_BEACH';
 }
 
 function markShared(resource) {
@@ -194,12 +218,31 @@ export class CityGenerator {
       water.position.y = -0.25;
       water.receiveShadow = true;
       group.add(water);
+
+      if (isBridgeChunk(cx, cz)) {
+        const roadW = 14;
+        const deckGeo = new THREE.BoxGeometry(size, 0.35, roadW + 2);
+        const deck = new THREE.Mesh(deckGeo, this.sharedDetailMat);
+        deck.position.set(0, -0.1, -size * 0.5 + roadW * 0.5);
+        const roadXGeo = new THREE.PlaneGeometry(size, roadW);
+        roadXGeo.rotateX(-Math.PI / 2);
+        const roadX = new THREE.Mesh(roadXGeo, this.sharedRoadMatX);
+        roadX.position.set(0, 0.09, -size * 0.5 + roadW * 0.5);
+        group.add(deck, roadX);
+      }
       return { group, buildingBoxes, propShadows, district };
     }
 
     const groundGeo = new THREE.PlaneGeometry(size, size);
     groundGeo.rotateX(-Math.PI / 2);
-    const groundColor = district === 'BEACH_STRIP' ? '#e8c499' : '#3a334d';
+    const groundColor =
+      district === 'BEACH_STRIP' || district === 'OCEAN_BEACH' || district === 'WASHINGTON_BEACH'
+        ? '#e8c499'
+        : district === 'LEAF_LINKS'
+          ? '#2e6f40'
+          : district === 'AIRPORT'
+            ? '#2c303c'
+            : '#3a334d';
     const groundMat = new THREE.MeshStandardMaterial({
       color: groundColor,
       roughness: 0.92,
@@ -235,7 +278,14 @@ export class CityGenerator {
     pad.receiveShadow = true;
     group.add(pad);
 
-    const bCount = district === 'DOWNTOWN' ? 4 : district === 'BEACH_STRIP' ? 2 : 3;
+    const bCount =
+      district === 'DOWNTOWN' || district === 'VICE_POINT'
+        ? 4
+        : district === 'AIRPORT' || district === 'LEAF_LINKS'
+          ? 1
+          : district === 'BEACH_STRIP'
+            ? 2
+            : 3;
     const slots = [
       { ox: -16, oz: -16 },
       { ox: 22, oz: -16 },
@@ -249,7 +299,13 @@ export class CityGenerator {
       const w = 18 + rand() * 14;
       const d = 18 + rand() * 14;
       const maxH =
-        district === 'DOWNTOWN' ? 48 : district === 'BOULEVARD' ? 24 : district === 'BEACH_STRIP' ? 18 : 12;
+        district === 'DOWNTOWN'
+          ? 48
+          : district === 'VICE_POINT' || district === 'OCEAN_BEACH'
+            ? 26
+            : district === 'STARFISH_ISLAND'
+              ? 16
+              : 14;
       const minH = district === 'DOWNTOWN' ? 18 : 6;
       const h = minH + rand() * (maxH - minH);
 
@@ -389,13 +445,24 @@ export class CityGenerator {
       const sea = new THREE.Mesh(seaGeo, seaMat);
       sea.position.y = -0.3;
       group.add(sea);
+      if (isBridgeChunk(cx, cz)) {
+        const bGeo = new THREE.BoxGeometry(size, 0.4, 16);
+        const bMesh = new THREE.Mesh(bGeo, new THREE.MeshBasicMaterial({ color: '#475569' }));
+        bMesh.position.set(0, 0.05, -size * 0.5 + 7);
+        group.add(bMesh);
+      }
       return group;
     }
 
     const baseGeo = new THREE.PlaneGeometry(size, size);
     baseGeo.rotateX(-Math.PI / 2);
     const baseMat = new THREE.MeshBasicMaterial({
-      color: district === 'BEACH_STRIP' ? '#9e7d6c' : '#251934'
+      color:
+        district === 'BEACH_STRIP' || district === 'OCEAN_BEACH' || district === 'WASHINGTON_BEACH'
+          ? '#9e7d6c'
+          : district === 'LEAF_LINKS'
+            ? '#1f4d2e'
+            : '#251934'
     });
     group.add(new THREE.Mesh(baseGeo, baseMat));
 

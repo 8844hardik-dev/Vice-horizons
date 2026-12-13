@@ -14,6 +14,7 @@ export class ChunkStreamer {
     this.currentChunkX = null;
     this.currentChunkZ = null;
     this.buildQueue = [];
+    this.paused = false;
   }
 
   static worldToChunk(x, z) {
@@ -49,6 +50,7 @@ export class ChunkStreamer {
   }
 
   update(playerPos, dt = 0.016) {
+    if (this.paused) return;
     this.generator.updateOcean(dt);
 
     const { cx, cz } = ChunkStreamer.worldToChunk(playerPos.x, playerPos.z);

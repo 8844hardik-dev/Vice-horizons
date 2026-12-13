@@ -48,8 +48,8 @@ export class NPCManager {
       };
       const npc = this._createNPC(shirtColor, false, hasPistol, style);
 
-      const cx = (i % 3) - 1;
-      const cz = (Math.floor(i / 3) % 3) - 1;
+      const cx = (i % 3) - 4;
+      const cz = (Math.floor(i / 3) % 3) - 5;
       const side = i % 2 === 0 ? -33 : 48;
       const along = -28 + ((i * 11) % 68);
       const sx = cx * 100 + (i % 4 < 2 ? side : along);

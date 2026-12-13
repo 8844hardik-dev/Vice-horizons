@@ -1060,3 +1060,9 @@ body {
   background: rgba(18, 8, 34, 0.65);
   touch-action: none;
 }
+
+.btn-susanoo {
+  background: linear-gradient(135deg, rgba(147, 51, 234, 0.85), rgba(88, 28, 135, 0.9));
+  border-color: #c084fc;
+  color: #fde047;
+}

@@ -3,7 +3,10 @@
 Low-memory Vice City sunset open-world multiplayer browser game built with **Three.js**, **Rapier3D WASM**, **Vite**, and **WebSockets (`ws`)** (flat root structure for easy GitHub Web UI upload & Render Web Service deployment).
 
 ## Key Features
-- **4km × 4km Streamed Island World**: `2.2km × 2.2km` Vice City sunset island surrounded by animated ocean on all 4 sides + proximity-fading Minecraft-style World Border.
+- **Original GTA Vice City 2-Island Map + Tap-Anywhere GPS**: West Mainland (Downtown, Little Haiti, Little Havana, Viceport, Escobar Int'l Airport) + East Beach Island (Vice Point, Leaf Links Golf, Washington Beach, Ocean Beach) + Ocean Bay (Prawn Island, Starfish Island) connected by 3 bridges, with landmark markers and tap-anywhere custom GPS waypoints.
+- **Club Malibu (Walkable Bar & VIP Lounge)**: Enter the glowing circle in Vice Point (`C`) for an isolated neon nightclub with DJ booth, dance floor, Bartender side-view drink animation (`$40` full heal + speed boost), Club Guards when attacking inside, and a PG-13 VIP Lounge stage.
+- **Sasuke's Susanoo & Syndicate Raid Mission**: Buy at Ammu-Vice (`$1500`) for 30s Samurai Susanoo (`90%` damage reduction, `15m` car launch/destruction, `50m` crosshair blade wave, `20m` Purple Shockwave), or start the 3-Wave Syndicate Raid Mission where Susanoo stays active continuously until each wave is cleared.
+- **Web Audio Sound Effects**: Cheetah supercar V12 roar vs normal car engine, helicopter rotor & missiles, gunshots, explosions, and Susanoo audio.
 - **GTA Weapon Inventory (Top-Right)**:
   - **Fist**: Melee (18 dmg, 6 hits KO NPC).
   - **Pistol**: Unlimited ammo, 70m range, 2 shots kill NPC, 4 shots kill player, crosshair.

@@ -15,6 +15,7 @@ export class NetworkManager {
     this.onPlayerLeft = null;
     this.onRemoteState = null;
     this.onHit = null;
+    this.onLoot = null;
     this.onError = null;
   }
 
@@ -75,6 +76,8 @@ export class NetworkManager {
           if (this.onRemoteState) this.onRemoteState(msg);
         } else if (msg.type === 'hit') {
           if (this.onHit) this.onHit(msg);
+        } else if (msg.type === 'loot') {
+          if (this.onLoot) this.onLoot(msg);
         }
       };
 
@@ -97,8 +100,13 @@ export class NetworkManager {
     this.ws.send(JSON.stringify({ type: 'state', state }));
   }
 
-  sendHit(targetId, damage, knockX, knockZ) {
+  sendHit(targetId, damage, knockX, knockZ, isHeliHit = false) {
     if (!this.connected || !this.ws || this.ws.readyState !== 1) return;
-    this.ws.send(JSON.stringify({ type: 'hit', targetId, damage, knockX, knockZ }));
+    this.ws.send(JSON.stringify({ type: 'hit', targetId, damage, knockX, knockZ, isHeliHit }));
+  }
+
+  sendLoot(targetId, cash, weapons, m4Ammo) {
+    if (!this.connected || !this.ws || this.ws.readyState !== 1) return;
+    this.ws.send(JSON.stringify({ type: 'loot', targetId, cash, weapons, m4Ammo }));
   }
 }

@@ -107,6 +107,10 @@ export class Helicopter {
     this.despawnTimer = 0;
     this.bazookaCooldown = 2.2;
 
+    this.hp = 4;
+    this.maxHp = 4;
+    this.smokeTimer = 0;
+    this.smokes = [];
     this.missiles = [];
     this.bazookas = [];
     this.explosions = [];
@@ -139,12 +143,30 @@ export class Helicopter {
 
   respawnAtBase() {
     this.driver = null;
+    this.hp = this.maxHp;
     this.despawnTimer = 0;
     this.rotorSpin = 0;
     this.yaw = -Math.PI * 0.5;
+    this.body.setGravityScale(1, true);
     this.body.setTranslation({ x: MILITARY_BASE.helipadX, y: 1.3, z: MILITARY_BASE.helipadZ }, true);
     this.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
     this.visual.rotation.set(0, 0, 0);
+  }
+
+  takeMissileHit() {
+    this.hp = Math.max(0, this.hp - 1);
+    const p = this.getPosition();
+    this._spawnExplosion(p, this.hp <= 0 ? 11 : 4.5);
+    return this.hp <= 0;
+  }
+
+  _spawnSmoke(pos) {
+    const geo = new THREE.SphereGeometry(0.45, 7, 6);
+    const mat = new THREE.MeshBasicMaterial({ color: '#1f2937', transparent: true, opacity: 0.72 });
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.position.set(pos.x + (Math.random() - 0.5) * 0.6, pos.y + 1.1, pos.z + (Math.random() - 0.5) * 0.6);
+    this.scene.add(mesh);
+    this.smokes.push({ mesh, geo, mat, life: 0.9, maxLife: 0.9 });
   }
 
   onDriverExit() {
@@ -244,13 +266,20 @@ export class Helicopter {
       const fwdX = Math.sin(this.yaw);
       const fwdZ = Math.cos(this.yaw);
 
+      const airborne = this.rotorSpin > 0.4;
+      this.body.setGravityScale(airborne ? 0 : 1, true);
+
       const targetVx = fwdX * fwdInput * 30;
       const targetVz = fwdZ * fwdInput * 30;
-      const targetVy = this.rotorSpin > 0.4 ? throttle * 16 : vel.y;
+      let targetVy = airborne ? throttle * 16 : vel.y;
+      // After 2 missile hits (hp <= 2), damaged chopper slowly loses altitude
+      if (airborne && this.hp <= 2 && throttle <= 0) {
+        targetVy = Math.min(targetVy, -3.5);
+      }
 
       const nvx = THREE.MathUtils.lerp(vel.x, targetVx, Math.min(1, dt * 4.5));
       const nvz = THREE.MathUtils.lerp(vel.z, targetVz, Math.min(1, dt * 4.5));
-      const nvy = THREE.MathUtils.lerp(vel.y, targetVy, Math.min(1, dt * 6));
+      const nvy = airborne ? THREE.MathUtils.lerp(vel.y, targetVy, Math.min(1, dt * 8)) : vel.y;
 
       this.body.setLinvel({ x: nvx, y: nvy, z: nvz }, true);
       this.speedKmh = Math.round(Math.hypot(nvx, nvz) * 3.6);
@@ -268,6 +297,7 @@ export class Helicopter {
         }
       }
     } else {
+      this.body.setGravityScale(1, true);
       this.rotorSpin = Math.max(0, this.rotorSpin - dt * 0.7);
       this.speedKmh = 0;
       this.body.setLinvel({ x: vel.x * 0.85, y: vel.y, z: vel.z * 0.85 }, true);
@@ -351,6 +381,30 @@ export class Helicopter {
         b.mesh.material.dispose();
         this.bazookas.splice(i, 1);
       }
+    }
+
+    // Damaged smoke trail when hp <= 2
+    if (this.hp <= 2 && this.hp > 0) {
+      this.smokeTimer -= dt;
+      if (this.smokeTimer <= 0) {
+        this.smokeTimer = 0.16;
+        this._spawnSmoke(synced);
+      }
+    }
+    for (let i = this.smokes.length - 1; i >= 0; i--) {
+      const sm = this.smokes[i];
+      sm.life -= dt;
+      if (sm.life <= 0) {
+        this.scene.remove(sm.mesh);
+        sm.geo.dispose();
+        sm.mat.dispose();
+        this.smokes.splice(i, 1);
+        continue;
+      }
+      const p = 1 - sm.life / sm.maxLife;
+      sm.mesh.position.y += dt * 3.2;
+      sm.mesh.scale.setScalar(1 + p * 2.2);
+      sm.mat.opacity = 0.72 * (1 - p);
     }
 
     // Update Explosions

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 
 /**
  * Builds sculpted sports-car & Vice PD cruiser meshes using ExtrudeGeometry
- * side-profiles (sloped hoods, windshields, rear wings, wheel arches).
+ * side-profiles (sloped hoods, windshields, rear wings, wheel arches, splitters, exhausts).
  */
 function createBodyFromProfile(points, width, material) {
   const shape = new THREE.Shape();
@@ -33,8 +33,8 @@ export function buildVehicleMesh(type, colorHex) {
 
   const paintMat = new THREE.MeshStandardMaterial({
     color: type === 'POLICE' ? '#131620' : colorHex,
-    roughness: 0.2,
-    metalness: 0.65
+    roughness: 0.18,
+    metalness: 0.7
   });
   const glassMat = new THREE.MeshStandardMaterial({
     color: '#111625',
@@ -43,12 +43,17 @@ export function buildVehicleMesh(type, colorHex) {
   });
   const trimMat = new THREE.MeshStandardMaterial({
     color: '#181820',
-    roughness: 0.75,
-    metalness: 0.2
+    roughness: 0.72,
+    metalness: 0.25
+  });
+  const chromeMat = new THREE.MeshStandardMaterial({
+    color: '#e2e8f0',
+    roughness: 0.18,
+    metalness: 0.92
   });
 
   if (type === 'CHEETAH') {
-    // Low-slung Vice City wedge supercar with rear wing
+    // Low-slung Vice City wedge supercar with rear wing, splitter & side intakes
     const profile = [
       [-2.15, 0.24],
       [2.15, 0.22],
@@ -70,16 +75,33 @@ export function buildVehicleMesh(type, colorHex) {
     ];
     group.add(createBodyFromProfile(glassProfile, 1.54, glassMat));
 
-    // Rear GT Spoiler
-    const wing = new THREE.Mesh(new THREE.BoxGeometry(1.88, 0.06, 0.34), paintMat);
-    wing.position.set(0, 0.96, -1.96);
+    // Front carbon splitter & side skirts
+    const splitter = new THREE.Mesh(new THREE.BoxGeometry(1.94, 0.06, 0.34), trimMat);
+    splitter.position.set(0, 0.2, 2.12);
+    const skirtL = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 2.1), trimMat);
+    skirtL.position.set(-0.96, 0.22, 0);
+    const skirtR = skirtL.clone();
+    skirtR.position.x = 0.96;
+
+    // Side air intakes
+    const intakeL = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.22, 0.56), trimMat);
+    intakeL.position.set(-0.96, 0.52, -0.58);
+    const intakeR = intakeL.clone();
+    intakeR.position.x = 0.96;
+
+    // Rear GT Spoiler + Diffuser
+    const wing = new THREE.Mesh(new THREE.BoxGeometry(1.92, 0.06, 0.36), paintMat);
+    wing.position.set(0, 0.98, -1.96);
     const strutL = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.24, 0.18), trimMat);
-    strutL.position.set(-0.62, 0.82, -1.96);
+    strutL.position.set(-0.62, 0.84, -1.96);
     const strutR = strutL.clone();
     strutR.position.x = 0.62;
-    group.add(wing, strutL, strutR);
+    const diffuser = new THREE.Mesh(new THREE.BoxGeometry(1.72, 0.14, 0.16), trimMat);
+    diffuser.position.set(0, 0.26, -2.18);
+
+    group.add(splitter, skirtL, skirtR, intakeL, intakeR, wing, strutL, strutR, diffuser);
   } else if (type === 'STINGER') {
-    // Sleek retro convertible roadster
+    // Sleek retro convertible roadster with front lip & roll hoops
     const profile = [
       [-2.05, 0.24],
       [2.1, 0.22],
@@ -94,13 +116,26 @@ export function buildVehicleMesh(type, colorHex) {
     ];
     group.add(createBodyFromProfile(profile, 1.82, paintMat));
 
-    // Windshield + dark interior
+    // Front lip + side vents
+    const lip = new THREE.Mesh(new THREE.BoxGeometry(1.86, 0.06, 0.28), trimMat);
+    lip.position.set(0, 0.21, 2.06);
+    const ventL = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.16, 0.45), trimMat);
+    ventL.position.set(-0.92, 0.52, 0.45);
+    const ventR = ventL.clone();
+    ventR.position.x = 0.92;
+
+    // Windshield + dark interior + twin chrome roll hoops
     const windshield = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.34, 0.08), glassMat);
     windshield.position.set(0, 0.84, 0.75);
     windshield.rotation.x = -0.62;
     const seats = new THREE.Mesh(new THREE.BoxGeometry(1.38, 0.26, 0.95), trimMat);
     seats.position.set(0, 0.64, -0.3);
-    group.add(windshield, seats);
+    const hoopL = new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.032, 6, 10, Math.PI), chromeMat);
+    hoopL.position.set(-0.42, 0.76, -0.78);
+    const hoopR = hoopL.clone();
+    hoopR.position.x = 0.42;
+
+    group.add(lip, ventL, ventR, windshield, seats, hoopL, hoopR);
   } else {
     // POLICE Interceptor Sedan
     const profile = [
@@ -139,25 +174,37 @@ export function buildVehicleMesh(type, colorHex) {
     group.add(sirenRed, sirenBlue);
   }
 
-  // Headlights & Taillights
-  const headMat = new THREE.MeshBasicMaterial({ color: '#fff3cc' });
+  // Headlights, Taillights & Dual Sports Exhausts
+  const headMat = new THREE.MeshBasicMaterial({ color: type === 'POLICE' ? '#fff3cc' : '#e0f7ff' });
   const tailMat = new THREE.MeshBasicMaterial({ color: '#c81e45' });
-  const hl = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.12, 0.06), headMat);
-  hl.position.set(-0.66, 0.48, 2.2);
+  const hl = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.1, 0.06), headMat);
+  hl.position.set(-0.64, 0.46, 2.2);
   const hr = hl.clone();
-  hr.position.x = 0.66;
+  hr.position.x = 0.64;
 
-  const tailLights = new THREE.Mesh(new THREE.BoxGeometry(1.64, 0.12, 0.06), tailMat);
+  const tailLights = new THREE.Mesh(new THREE.BoxGeometry(1.64, 0.11, 0.06), tailMat);
   tailLights.position.set(0, 0.56, -2.18);
   group.add(hl, hr, tailLights);
 
-  // Sculpted Wheels + Rims
+  if (type !== 'POLICE') {
+    const exGeo = new THREE.CylinderGeometry(0.055, 0.055, 0.16, 8);
+    exGeo.rotateX(Math.PI * 0.5);
+    for (const ex of [-0.52, -0.36, 0.36, 0.52]) {
+      const tip = new THREE.Mesh(exGeo, chromeMat);
+      tip.position.set(ex, 0.26, -2.22);
+      group.add(tip);
+    }
+  }
+
+  // Sculpted Wheels + Alloy Rims + Center Caps
   const tireGeo = new THREE.CylinderGeometry(0.34, 0.34, 0.25, 12);
   tireGeo.rotateZ(Math.PI / 2);
-  const rimGeo = new THREE.CylinderGeometry(0.2, 0.2, 0.27, 8);
+  const rimGeo = new THREE.CylinderGeometry(0.21, 0.21, 0.27, 8);
   rimGeo.rotateZ(Math.PI / 2);
+  const capGeo = new THREE.CylinderGeometry(0.07, 0.07, 0.29, 6);
+  capGeo.rotateZ(Math.PI / 2);
   const tireMat = new THREE.MeshStandardMaterial({ color: '#14121a', roughness: 0.9 });
-  const rimMat = new THREE.MeshStandardMaterial({ color: '#d4d4d8', metalness: 0.85, roughness: 0.2 });
+  const rimMat = new THREE.MeshStandardMaterial({ color: '#d4d4d8', metalness: 0.88, roughness: 0.18 });
 
   const offsets = [
     [-0.94, 0.34, 1.34],
@@ -168,7 +215,7 @@ export function buildVehicleMesh(type, colorHex) {
   for (const [wx, wy, wz] of offsets) {
     const wPivot = new THREE.Group();
     wPivot.position.set(wx, wy, wz);
-    wPivot.add(new THREE.Mesh(tireGeo, tireMat), new THREE.Mesh(rimGeo, rimMat));
+    wPivot.add(new THREE.Mesh(tireGeo, tireMat), new THREE.Mesh(rimGeo, rimMat), new THREE.Mesh(capGeo, trimMat));
     group.add(wPivot);
     wheels.push(wPivot);
   }

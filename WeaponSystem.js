@@ -250,6 +250,29 @@ export class WeaponSystem {
     return true;
   }
 
+  resetPurchased() {
+    this.unlocked.M4 = false;
+    this.unlocked.KATANA = false;
+    this.unlocked.CLAW = false;
+    this.m4Ammo = 0;
+    this.scoped = false;
+    if (!this.unlocked[this.current]) {
+      this.current = 'FIST';
+    }
+    this._syncFpMesh();
+  }
+
+  grantLoot(loot) {
+    if (!loot) return;
+    const w = loot.weapons || {};
+    if (w.M4) this.unlocked.M4 = true;
+    if (w.KATANA) this.unlocked.KATANA = true;
+    if (w.CLAW) this.unlocked.CLAW = true;
+    if (loot.m4Ammo > 0) {
+      this.m4Ammo = Math.min(WEAPONS.M4.maxAmmo * 2, this.m4Ammo + loot.m4Ammo);
+    }
+  }
+
   toggleScope() {
     if (this.current !== 'M4') {
       this.scoped = false;

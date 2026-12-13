@@ -36,6 +36,9 @@ export class CityGenerator {
     this.palmCrownGeo = markShared(new THREE.ConeGeometry(2.3, 1.4, 6));
     this.poleGeo = markShared(new THREE.CylinderGeometry(0.08, 0.12, 5.2, 5));
     this.lampGeo = markShared(new THREE.BoxGeometry(0.45, 0.18, 0.7));
+    this.acGeo = markShared(new THREE.BoxGeometry(2.4, 1.3, 2.0));
+    this.awningGeo = markShared(new THREE.BoxGeometry(5.6, 0.28, 2.2));
+    this.sharedDetailMat = markShared(new THREE.MeshStandardMaterial({ color: '#262038', roughness: 0.75, metalness: 0.35 }));
 
     this.windowTex = markShared(this._createWindowTexture());
     this.roadTexX = markShared(this._createRoadTexture(false));
@@ -286,6 +289,20 @@ export class CityGenerator {
         sign.position.set(bx, Math.min(h * 0.72, 16), bz - d * 0.5 - 0.12);
         sign.rotation.y = Math.PI;
         group.add(sign);
+      }
+
+      // Subtle rooftop AC unit / penthouse ledge
+      if (h > 13 && rand() > 0.3) {
+        const ac = new THREE.Mesh(this.acGeo, this.sharedDetailMat);
+        ac.position.set(bx + (rand() - 0.5) * (w * 0.35), h + 0.82, bz + (rand() - 0.5) * (d * 0.35));
+        group.add(ac);
+      }
+
+      // Ground-floor entrance awning
+      if (district !== 'SUBURBS' && rand() > 0.35) {
+        const awning = new THREE.Mesh(this.awningGeo, this.sharedDetailMat);
+        awning.position.set(bx, 3.2, bz - d * 0.5 - 1.0);
+        group.add(awning);
       }
 
       buildingBoxes.push({

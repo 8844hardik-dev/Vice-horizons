@@ -125,9 +125,21 @@ wss.on('connection', (ws) => {
         target.ws.send(JSON.stringify({
           type: 'hit',
           fromId: clientId,
-          damage: Number(data.damage) || 20,
+          damage: Number(data.damage) || 0,
           knockX: Number(data.knockX) || 0,
-          knockZ: Number(data.knockZ) || 0
+          knockZ: Number(data.knockZ) || 0,
+          isHeliHit: Boolean(data.isHeliHit)
+        }));
+      }
+    } else if (data.type === 'loot') {
+      const target = room.get(data.targetId);
+      if (target && target.ws.readyState === 1) {
+        target.ws.send(JSON.stringify({
+          type: 'loot',
+          fromId: clientId,
+          cash: Math.max(0, Number(data.cash) || 0),
+          weapons: data.weapons || {},
+          m4Ammo: Math.max(0, Number(data.m4Ammo) || 0)
         }));
       }
     }

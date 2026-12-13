@@ -74,6 +74,8 @@ export class GameEngine {
     this.wantedTimer = 0;
     this.wastedTimer = 0;
     this.toastTimer = 0;
+    this.lastAttackerId = null;
+    this.lastAttackerTimer = 0;
     this.onOpenShop = null;
 
     this._raycaster = new THREE.Raycaster();
@@ -160,13 +162,17 @@ export class GameEngine {
         }
       }
       if (this.network.connected) {
+        const heliR2 = (radius + 3.5) * (radius + 3.5);
         for (const rp of this.remotePlayers.players.values()) {
           const dx = rp.pos.x - pos.x;
+          const dy = rp.pos.y - pos.y;
           const dz = rp.pos.z - pos.z;
-          const d2 = dx * dx + dz * dz;
-          if (d2 <= r2) {
-            const d = Math.sqrt(d2) || 1;
-            this.network.sendHit(rp.id, 45, (dx / d) * 14, (dz / d) * 14);
+          const d2 = dx * dx + dy * dy + dz * dz;
+          if (rp.inHeli && d2 <= heliR2) {
+            this.network.sendHit(rp.id, 0, 0, 0, true);
+          } else if (!rp.inHeli && d2 <= r2) {
+            const d = Math.hypot(dx, dz) || 1;
+            this.network.sendHit(rp.id, 45, (dx / d) * 14, (dz / d) * 14, false);
           }
         }
       }
@@ -289,6 +295,31 @@ export class GameEngine {
       this.wantedLevel = 0;
       this.weapons.scoped = false;
       this.npcs.clearCops();
+      if (this.player.inHelicopter) {
+        this.helicopter.respawnAtBase();
+      }
+      if (
+        this.network.connected &&
+        this.lastAttackerId &&
+        this.lastAttackerTimer > 0 &&
+        this.remotePlayers.players.has(this.lastAttackerId)
+      ) {
+        this.network.sendLoot(
+          this.lastAttackerId,
+          this.player.cash,
+          {
+            M4: this.weapons.unlocked.M4,
+            KATANA: this.weapons.unlocked.KATANA,
+            CLAW: this.weapons.unlocked.CLAW
+          },
+          this.weapons.m4Ammo
+        );
+        this.player.cash = 0;
+        this.weapons.resetPurchased();
+        this.player.setEquippedWeapon(this.weapons.current);
+      }
+      this.lastAttackerId = null;
+      this.lastAttackerTimer = 0;
       if (this.ui.wastedOverlay) this.ui.wastedOverlay.classList.remove('hidden');
     };
 
@@ -336,8 +367,26 @@ export class GameEngine {
       this.remotePlayers.applyState(msg.id, msg.state);
     };
     this.network.onHit = (msg) => {
-      this.player.takeDamage(msg.damage);
-      this.player.applyKnockback(msg.knockX, msg.knockZ);
+      this.lastAttackerId = msg.fromId;
+      this.lastAttackerTimer = 10.0;
+      if (msg.isHeliHit && this.player.inHelicopter) {
+        const destroyed = this.helicopter.takeMissileHit();
+        if (this.helicopter.hp === 2) {
+          this.showToast('CHOPPER DAMAGED! LOSING ALTITUDE!', 2.6);
+        }
+        if (destroyed) {
+          this.helicopter.respawnAtBase();
+          this.player.takeDamage(999, true);
+        }
+      } else if (!msg.isHeliHit) {
+        this.player.takeDamage(msg.damage);
+        this.player.applyKnockback(msg.knockX, msg.knockZ);
+      }
+    };
+    this.network.onLoot = (msg) => {
+      this.player.addCash(msg.cash || 0);
+      this.weapons.grantLoot(msg);
+      this.showToast(`PVP LOOT! +$${msg.cash || 0} & WEAPONS!`, 3.2);
     };
   }
 
@@ -401,19 +450,13 @@ export class GameEngine {
 
     const heliPos = this.helicopter.getPosition();
     const heliDist = Math.hypot(heliPos.x - this.player.position.x, heliPos.z - this.player.position.z);
-    if (heliDist < 5.4 && Math.abs(heliPos.y - this.player.position.y) < 3.5) {
-      let remoteFlying = false;
-      for (const rp of this.remotePlayers.players.values()) {
-        if (rp.inHeli) remoteFlying = true;
-      }
-      if (!remoteFlying && !this.helicopter.driver) {
-        this.weapons.scoped = false;
-        this.player.enterHelicopter(this.helicopter);
-        this.wantedLevel = 3;
-        this.wantedTimer = 12.0; // Survive 12s to clear 3-Star Bazooka cops
-        this.showToast('CHOPPER HIJACKED! SURVIVE 12s!', 3.0);
-        return;
-      }
+    if (heliDist < 5.4 && Math.abs(heliPos.y - this.player.position.y) < 3.5 && !this.helicopter.driver) {
+      this.weapons.scoped = false;
+      this.player.enterHelicopter(this.helicopter);
+      this.wantedLevel = 3;
+      this.wantedTimer = 12.0; // Survive 12s to clear 3-Star Bazooka cops
+      this.showToast('CHOPPER HIJACKED! SURVIVE 12s!', 3.0);
+      return;
     }
 
     const localCar = this.vehicles.findNearestVehicle(this.player.position);
@@ -479,6 +522,10 @@ export class GameEngine {
     this._lastTime = now;
     const dt = Math.min(frameMs / 1000, 0.05);
 
+    if (this.lastAttackerTimer > 0) {
+      this.lastAttackerTimer -= dt;
+      if (this.lastAttackerTimer <= 0) this.lastAttackerId = null;
+    }
     if (this.toastTimer > 0) {
       this.toastTimer -= dt;
       if (this.toastTimer <= 0 && this.ui.toast) {
@@ -590,20 +637,23 @@ export class GameEngine {
           this.player.inVehicle && this.player.cameraMode === '1ST'
             ? -this.player.inVehicle.yaw
             : this.player.cameraYaw;
+        const heliPos = this.helicopter ? this.helicopter.getPosition() : null;
         this.minimap.renderMini(
           this.player.position,
           heading,
           this.vehicles.vehicles,
           this.npcs.npcs,
           this.remotePlayers.players,
-          this.wantedLevel
+          this.wantedLevel,
+          heliPos
         );
         this.minimap.renderFull(
           this.player.position,
           heading,
           this.vehicles.vehicles,
           this.npcs.npcs,
-          this.remotePlayers.players
+          this.remotePlayers.players,
+          heliPos
         );
       }
 
@@ -678,13 +728,13 @@ export class GameEngine {
       this.ui.passengerBar.classList.toggle('hidden', !isPassenger);
     }
 
-    const showCrosshair = !inCar && !inHeli && (spec.id === 'PISTOL' || spec.id === 'M4' || spec.id === 'CLAW');
+    const showCrosshair = inHeli || (!inCar && (spec.id === 'PISTOL' || spec.id === 'M4' || spec.id === 'CLAW'));
     if (this.ui.crosshair) {
       this.ui.crosshair.classList.toggle('hidden', !showCrosshair);
-      this.ui.crosshair.classList.toggle('scoped', this.weapons.scoped);
+      this.ui.crosshair.classList.toggle('scoped', !inHeli && this.weapons.scoped);
     }
     if (this.ui.scopeOverlay) {
-      this.ui.scopeOverlay.classList.toggle('hidden', !(showCrosshair && this.weapons.scoped));
+      this.ui.scopeOverlay.classList.toggle('hidden', !(!inHeli && showCrosshair && this.weapons.scoped));
     }
     if (this.ui.btnScope) {
       this.ui.btnScope.classList.toggle('hidden', inCar || spec.id !== 'M4');

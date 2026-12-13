@@ -2,7 +2,7 @@ import * as THREE from 'three';
 
 /**
  * Builds a sleek, low-poly articulated human rig (head, neck, shaped torso,
- * upper/lower arms, upper/lower legs, shoes) with zero heavy textures.
+ * upper/lower arms, upper/lower legs, shoes, optional cap/backpack/collar).
  */
 export function createHumanRig({
   shirtColor = '#1ec8c8',
@@ -11,6 +11,11 @@ export function createHumanRig({
   hairColor = '#2b1d16',
   shoeColor = '#17171f',
   hasShades = false,
+  hasCap = false,
+  capColor = '#ff3e8a',
+  hasBackpack = false,
+  packColor = '#1f2937',
+  hasCollar = false,
   isCop = false,
   castShadow = false
 } = {}) {
@@ -40,6 +45,27 @@ export function createHumanRig({
   torso.scale.set(1.08, 1, 0.68);
   torso.position.y = 1.14;
   rig.add(torso);
+
+  if (hasCollar && !isCop) {
+    const collar = new THREE.Mesh(
+      new THREE.TorusGeometry(0.11, 0.032, 6, 10),
+      new THREE.MeshStandardMaterial({ color: '#111827', roughness: 0.7 })
+    );
+    collar.rotation.x = Math.PI * 0.5;
+    collar.position.y = 1.38;
+    rig.add(collar);
+  }
+
+  if (hasBackpack && !isCop) {
+    const pack = shadow(
+      new THREE.Mesh(
+        new THREE.BoxGeometry(0.28, 0.36, 0.16),
+        new THREE.MeshStandardMaterial({ color: packColor, roughness: 0.75 })
+      )
+    );
+    pack.position.set(0, 1.14, -0.2);
+    rig.add(pack);
+  }
 
   // Head Group
   const headGroup = new THREE.Group();
@@ -84,6 +110,13 @@ export function createHumanRig({
     );
     visor.position.set(0, 0.12, 0.14);
     headGroup.add(cap, visor);
+  } else if (hasCap) {
+    const cMat = new THREE.MeshStandardMaterial({ color: capColor, roughness: 0.65 });
+    const capDome = shadow(new THREE.Mesh(new THREE.SphereGeometry(0.166, 9, 5, 0, Math.PI * 2, 0, Math.PI * 0.52), cMat));
+    capDome.position.y = 0.07;
+    const brim = new THREE.Mesh(new THREE.BoxGeometry(0.19, 0.02, 0.11), cMat);
+    brim.position.set(0, 0.09, 0.14);
+    headGroup.add(capDome, brim);
   }
 
   rig.add(headGroup);

@@ -35,10 +35,18 @@ export class NPCManager {
     this.onHitPlayer = null; // callback(damage)
     this.onNpcShoot = null;  // callback(fromVec3, toVec3)
 
+    const capColors = ['#ff3e8a', '#2ce8f5', '#ffd166', '#1e293b', '#f8fafc'];
     for (let i = 0; i < WORLD_CONFIG.MAX_NPCS; i++) {
       const shirtColor = SHIRT_COLORS[i % SHIRT_COLORS.length];
       const hasPistol = i % 7 === 3; // ~14% rare armed NPCs
-      const npc = this._createNPC(shirtColor, false, hasPistol);
+      const style = {
+        hasShades: i % 3 === 0,
+        hasCap: i % 4 === 1,
+        capColor: capColors[i % capColors.length],
+        hasBackpack: i % 5 === 2,
+        hasCollar: i % 2 === 0
+      };
+      const npc = this._createNPC(shirtColor, false, hasPistol, style);
 
       const cx = (i % 3) - 1;
       const cz = (Math.floor(i / 3) % 3) - 1;
@@ -53,11 +61,16 @@ export class NPCManager {
     }
   }
 
-  _createNPC(shirtColor, isCop = false, hasPistol = false) {
+  _createNPC(shirtColor, isCop = false, hasPistol = false, style = {}) {
     const rigObj = createHumanRig({
       shirtColor: isCop ? '#1d4ed8' : shirtColor,
       pantsColor: isCop ? '#0f172a' : '#2b2d42',
       skinColor: '#d8a48f',
+      hasShades: Boolean(style.hasShades),
+      hasCap: Boolean(style.hasCap),
+      capColor: style.capColor || '#ff3e8a',
+      hasBackpack: Boolean(style.hasBackpack),
+      hasCollar: Boolean(style.hasCollar),
       isCop,
       castShadow: false
     });

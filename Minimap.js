@@ -26,7 +26,8 @@ export class Minimap {
     this.fullZoom = 0.18;
     this.panX = 0;
     this.panZ = 0;
-    this.gpsTarget = null; // { type: 'shop', shop } | { type: 'player', id, name }
+    this.gpsTarget = null;
+    this.lastHeliPos = null;
   }
 
   resetPan(playerPos) {
@@ -52,6 +53,27 @@ export class Minimap {
     const hitRadius = 24;
 
     // Check Remote Players first
+    if (heliPos) {
+      const hx = (heliPos.x - originX) * scale;
+      const hz = (heliPos.z - originZ) * scale;
+      if (Math.abs(hx) <= clipR && Math.abs(hz) <= clipR) {
+        ctx.save();
+        ctx.fillStyle = '#0d0618';
+        ctx.strokeStyle = '#2ce8f5';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(hx, hz, showLabels ? 9 : 7, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#ffd166';
+        ctx.font = `bold ${showLabels ? 11 : 9}px sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('H', hx, hz + 0.5);
+        ctx.restore();
+      }
+    }
+
     if (remotePlayers) {
       for (const rp of remotePlayers.values()) {
         const px = cx + (rp.pos.x - this.panX) * this.fullZoom;
@@ -73,6 +95,16 @@ export class Minimap {
       }
     }
 
+    // Check Live Helicopter
+    if (this.lastHeliPos) {
+      const hx = cx + (this.lastHeliPos.x - this.panX) * this.fullZoom;
+      const hz = cy + (this.lastHeliPos.z - this.panZ) * this.fullZoom;
+      if (Math.hypot(sx - hx, sy - hz) <= 26) {
+        this.gpsTarget = { type: 'heli', name: 'ATTACK HELI' };
+        return this.gpsTarget;
+      }
+    }
+
     // Check Military Base
     const bx = cx + (MILITARY_BASE.helipadX - this.panX) * this.fullZoom;
     const bz = cy + (MILITARY_BASE.helipadZ - this.panZ) * this.fullZoom;
@@ -86,6 +118,9 @@ export class Minimap {
 
   _getTargetPos(remotePlayers) {
     if (!this.gpsTarget) return null;
+    if (this.gpsTarget.type === 'heli' && this.lastHeliPos) {
+      return { x: this.lastHeliPos.x, z: this.lastHeliPos.z, label: 'ATTACK HELI' };
+    }
     if (this.gpsTarget.type === 'base') {
       return { x: MILITARY_BASE.helipadX, z: MILITARY_BASE.helipadZ, label: MILITARY_BASE.name };
     }
@@ -172,7 +207,8 @@ export class Minimap {
     ctx.restore();
   }
 
-  renderMini(playerPos, headingYaw, vehicles, npcs, remotePlayers, wantedLevel) {
+  renderMini(playerPos, headingYaw, vehicles, npcs, remotePlayers, wantedLevel, heliPos = null) {
+    this.lastHeliPos = heliPos;
     const ctx = this.miniCtx;
     const s = this.miniCanvas.width;
     const half = s / 2;
@@ -195,7 +231,7 @@ export class Minimap {
     this._drawWorldGrid(ctx, playerPos.x, playerPos.z, range, scale, false);
     this._drawGpsRoute(ctx, playerPos.x, playerPos.z, scale, playerPos, remotePlayers);
     this._drawShops(ctx, playerPos.x, playerPos.z, scale, half, false);
-    this._drawEntities(ctx, playerPos.x, playerPos.z, scale, half, vehicles, npcs, remotePlayers, false);
+    this._drawEntities(ctx, playerPos.x, playerPos.z, scale, half, vehicles, npcs, remotePlayers, false, heliPos);
 
     ctx.restore();
 
@@ -222,7 +258,8 @@ export class Minimap {
     ctx.stroke();
   }
 
-  renderFull(playerPos, headingYaw, vehicles, npcs, remotePlayers) {
+  renderFull(playerPos, headingYaw, vehicles, npcs, remotePlayers, heliPos = null) {
+    this.lastHeliPos = heliPos;
     if (!this.fullCanvas || !this.fullCtx || !this.isExpanded) return;
     const ctx = this.fullCtx;
     const w = this.fullCanvas.width;
@@ -253,7 +290,7 @@ export class Minimap {
 
     this._drawGpsRoute(ctx, this.panX, this.panZ, this.fullZoom, playerPos, remotePlayers);
     this._drawShops(ctx, this.panX, this.panZ, this.fullZoom, Math.max(w, h), true);
-    this._drawEntities(ctx, this.panX, this.panZ, this.fullZoom, Math.max(w, h), vehicles, npcs, remotePlayers, true);
+    this._drawEntities(ctx, this.panX, this.panZ, this.fullZoom, Math.max(w, h), vehicles, npcs, remotePlayers, true, heliPos);
 
     const px = (playerPos.x - this.panX) * this.fullZoom;
     const pz = (playerPos.z - this.panZ) * this.fullZoom;
@@ -384,7 +421,7 @@ export class Minimap {
     }
   }
 
-  _drawEntities(ctx, originX, originZ, scale, clipR, vehicles, npcs, remotePlayers, showLabels) {
+  _drawEntities(ctx, originX, originZ, scale, clipR, vehicles, npcs, remotePlayers, showLabels, heliPos = null) {
     for (const npc of npcs) {
       if (npc.dead) continue;
       const dx = (npc.mesh.position.x - originX) * scale;

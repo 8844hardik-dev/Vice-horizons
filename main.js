@@ -282,7 +282,7 @@ window.addEventListener('mouseup', (e) => {
       const res = engine.minimap.handleMapTap(e.clientX, e.clientY, engine.remotePlayers?.players);
       if (res) {
         mapClearGps.classList.remove('hidden');
-        engine.showToast(`GPS SET: ${res.type === 'shop' ? res.shop.name : res.name}`);
+        engine.showToast(`GPS SET: ${res.type === 'shop' ? res.shop.name : res.type === 'base' ? res.base.name : res.name}`);
       }
     }
   }
@@ -331,7 +331,7 @@ fullMapCanvas.addEventListener(
         const res = engine.minimap.handleMapTap(t.clientX, t.clientY, engine.remotePlayers?.players);
         if (res) {
           mapClearGps.classList.remove('hidden');
-          engine.showToast(`GPS SET: ${res.type === 'shop' ? res.shop.name : res.name}`);
+          engine.showToast(`GPS SET: ${res.type === 'shop' ? res.shop.name : res.type === 'base' ? res.base.name : res.name}`);
         }
       }
     }

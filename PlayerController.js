@@ -550,11 +550,19 @@ export class PlayerController {
       const pivotY = this.position.y + 1.68;
       const pivotZ = this.position.z + rightZ * shoulder;
 
-      const camX = pivotX - lookDir.x * dist;
-      const camY = Math.max(0.65, pivotY - lookDir.y * dist);
-      const camZ = pivotZ - lookDir.z * dist;
+      const desiredAim = new THREE.Vector3(
+        pivotX - lookDir.x * dist,
+        Math.max(0.65, pivotY - lookDir.y * dist),
+        pivotZ - lookDir.z * dist
+      );
+      const aimPivot = new THREE.Vector3(pivotX, pivotY, pivotZ);
+      const aimRayDir = desiredAim.clone().sub(aimPivot);
+      const aimLen = aimRayDir.length() || 1;
+      aimRayDir.divideScalar(aimLen);
+      const safeAimDist = this.physicsWorld.raycastDistance(aimPivot, aimRayDir, aimLen, this.body);
+      const finalAim = aimPivot.addScaledVector(aimRayDir, safeAimDist);
 
-      camera.position.lerp(new THREE.Vector3(camX, camY, camZ), 0.24);
+      camera.position.lerp(finalAim, safeAimDist < aimLen ? 0.55 : 0.24);
       camera.lookAt(pivotX + lookDir.x * 26, pivotY + lookDir.y * 26, pivotZ + lookDir.z * 26);
 
       // Keep character facing aim direction when idle
@@ -572,11 +580,19 @@ export class PlayerController {
     const pitch = Math.max(0.05, this.cameraPitch);
     const horiz = Math.cos(pitch) * this.cameraDist;
     const vert = Math.sin(pitch) * this.cameraDist;
-    const cx = this.position.x + Math.sin(this.cameraYaw) * horiz;
-    const cz = this.position.z + Math.cos(this.cameraYaw) * horiz;
-    const cy = Math.max(0.8, this.position.y + 1.8 + vert);
+    const camPivot = new THREE.Vector3(this.position.x, this.position.y + 1.55, this.position.z);
+    const desiredCam = new THREE.Vector3(
+      this.position.x + Math.sin(this.cameraYaw) * horiz,
+      Math.max(0.8, this.position.y + 1.8 + vert),
+      this.position.z + Math.cos(this.cameraYaw) * horiz
+    );
+    const camRayDir = desiredCam.clone().sub(camPivot);
+    const camLen = camRayDir.length() || 1;
+    camRayDir.divideScalar(camLen);
+    const safeCamDist = this.physicsWorld.raycastDistance(camPivot, camRayDir, camLen, this.body);
+    const finalCam = camPivot.addScaledVector(camRayDir, safeCamDist);
 
-    camera.position.lerp(new THREE.Vector3(cx, cy, cz), 0.18);
+    camera.position.lerp(finalCam, safeCamDist < camLen ? 0.55 : 0.18);
     camera.lookAt(this.position.x, this.position.y + 1.25, this.position.z);
   }
 
@@ -600,11 +616,20 @@ export class PlayerController {
     const pitch = Math.max(0.12, this.cameraPitch);
     const horiz = Math.cos(pitch) * dist;
     const vert = Math.sin(pitch) * dist;
-    const cx = vPos.x + Math.sin(this.cameraYaw) * horiz;
-    const cz = vPos.z + Math.cos(this.cameraYaw) * horiz;
-    const cy = Math.max(1.2, vPos.y + 2.3 + vert);
+    const chasePivot = new THREE.Vector3(vPos.x, vPos.y + 1.35, vPos.z);
+    const desiredChase = new THREE.Vector3(
+      vPos.x + Math.sin(this.cameraYaw) * horiz,
+      Math.max(1.2, vPos.y + 2.3 + vert),
+      vPos.z + Math.cos(this.cameraYaw) * horiz
+    );
+    const chaseDir = desiredChase.clone().sub(chasePivot);
+    const chaseLen = chaseDir.length() || 1;
+    chaseDir.divideScalar(chaseLen);
+    const excludeVehicleBody = this.inVehicle ? this.inVehicle.body : this.body;
+    const safeChaseDist = this.physicsWorld.raycastDistance(chasePivot, chaseDir, chaseLen, excludeVehicleBody);
+    const finalChase = chasePivot.addScaledVector(chaseDir, safeChaseDist);
 
-    camera.position.lerp(new THREE.Vector3(cx, cy, cz), 0.22);
+    camera.position.lerp(finalChase, safeChaseDist < chaseLen ? 0.55 : 0.22);
     camera.lookAt(vPos.x, vPos.y + 1.05, vPos.z);
   }
 

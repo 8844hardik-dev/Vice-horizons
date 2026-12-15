@@ -53,9 +53,12 @@ export class NPCManager {
     for (let i = 0; i < WORLD_CONFIG.MAX_NPCS; i++) {
       const shirtColor = SHIRT_COLORS[i % SHIRT_COLORS.length];
       const hasPistol = i % 7 === 3; // ~14% rare armed NPCs
+      const hairPalette = ['#2b1d16', '#111827', '#8b5a2b', '#ffd166', '#4a1d32'];
       const style = {
+        gender: i % 2 === 0 ? 'male' : 'female',
+        hairColor: hairPalette[i % hairPalette.length],
         hasShades: i % 3 === 0,
-        hasCap: i % 4 === 1,
+        hasCap: i % 4 === 1 && i % 2 === 0,
         capColor: capColors[i % capColors.length],
         hasBackpack: i % 5 === 2,
         hasCollar: i % 2 === 0
@@ -77,6 +80,8 @@ export class NPCManager {
 
   _createNPC(shirtColor, isCop = false, hasPistol = false, style = {}) {
     const rigObj = createHumanRig({
+      gender: style.gender || 'male',
+      hairColor: style.hairColor || '#2b1d16',
       shirtColor: isCop ? '#1d4ed8' : shirtColor,
       pantsColor: isCop ? '#0f172a' : '#2b2d42',
       skinColor: '#d8a48f',

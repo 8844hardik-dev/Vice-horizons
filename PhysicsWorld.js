@@ -114,6 +114,30 @@ export class PhysicsWorld {
     return body;
   }
 
+  raycastDistance(origin, dir, maxDist, excludeBody = null) {
+    if (!this.world || !this.RAPIER) return maxDist;
+    const ray = new this.RAPIER.Ray(
+      { x: origin.x, y: origin.y, z: origin.z },
+      { x: dir.x, y: dir.y, z: dir.z }
+    );
+    const hit = this.world.castRay(
+      ray,
+      maxDist,
+      true,
+      undefined,
+      undefined,
+      undefined,
+      excludeBody || undefined
+    );
+    if (hit) {
+      const toi = hit.timeOfImpact ?? hit.toi;
+      if (typeof toi === 'number' && toi > 0.05) {
+        return Math.max(0.45, toi - 0.32);
+      }
+    }
+    return maxDist;
+  }
+
   removeBody(body) {
     if (body && this.world) {
       this.world.removeRigidBody(body);

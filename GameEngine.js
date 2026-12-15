@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { WORLD_CONFIG } from './worldConfig.js';
 import { PhysicsWorld } from './PhysicsWorld.js';
 import { SunsetAtmosphere } from './SunsetAtmosphere.js';
 import { BlobShadows } from './BlobShadows.js';

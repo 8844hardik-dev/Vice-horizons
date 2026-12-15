@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { WORLD_CONFIG } from './worldConfig.js';
 import { isLandOrBridge } from './CityGenerator.js';
 import { createHumanRig, animateHumanWalk } from './HumanRig.js';
+import { modelLoader } from './ModelLoader.js';
 import { buildWeaponPropMesh } from './WeaponSystem.js';
 
 const SHIRT_COLORS = ['#ff6b9d', '#ffe066', '#72efdd', '#c77dff', '#ffffff', '#ff8c42'];
@@ -79,7 +80,9 @@ export class NPCManager {
   }
 
   _createNPC(shirtColor, isCop = false, hasPistol = false, style = {}) {
-    const rigObj = createHumanRig({
+    const glbKey = isCop ? 'police_npc' : style.gender === 'female' ? 'npc_female' : 'npc_male';
+    const glbObj = modelLoader.instantiateCharacter(glbKey, false);
+    const rigObj = glbObj ? null : createHumanRig({
       gender: style.gender || 'male',
       hairColor: style.hairColor || '#2b1d16',
       shirtColor: isCop ? '#1d4ed8' : shirtColor,
@@ -94,18 +97,20 @@ export class NPCManager {
       castShadow: false
     });
 
-    if (hasPistol || isCop) {
+    if ((hasPistol || isCop) && rigObj) {
       const gun = buildWeaponPropMesh('PISTOL');
       gun.position.set(0, -0.26, 0.04);
       gun.rotation.x = Math.PI * 0.5;
       rigObj.parts.rightElbow.add(gun);
     }
 
-    this.scene.add(rigObj.root);
+    const rootMesh = glbObj ? glbObj.root : rigObj.root;
+    this.scene.add(rootMesh);
 
     return {
-      mesh: rigObj.root,
-      parts: rigObj.parts,
+      mesh: rootMesh,
+      glbCtrl: glbObj ? glbObj.glbCtrl : null,
+      parts: rigObj ? rigObj.parts : { rig: rootMesh, rightArm: rootMesh },
       dir: new THREE.Vector3(1, 0, 0),
       speed: isCop ? 5.6 : 1.65 + Math.random() * 0.35,
       turnTimer: 4 + Math.random() * 5,
@@ -371,7 +376,7 @@ export class NPCManager {
             npc.mesh.position.x = nx;
             npc.mesh.position.z = nz;
           }
-          animateHumanWalk(npc.parts, dt, chaseSpeed, false, npc);
+          if (npc.glbCtrl) modelLoader.updateCharacter(npc.glbCtrl, dt, chaseSpeed, false); else animateHumanWalk(npc.parts, dt, chaseSpeed, false, npc);
           npc.parts.rightArm.rotation.x = -1.45;
           if (npc.attackCooldown <= 0) {
             npc.attackCooldown = npc.isCop ? 1.15 : 1.45;
@@ -390,9 +395,9 @@ export class NPCManager {
             npc.mesh.position.x = nx;
             npc.mesh.position.z = nz;
           }
-          animateHumanWalk(npc.parts, dt, chaseSpeed, true, npc);
+          if (npc.glbCtrl) modelLoader.updateCharacter(npc.glbCtrl, dt, chaseSpeed, true); else animateHumanWalk(npc.parts, dt, chaseSpeed, true, npc);
         } else {
-          animateHumanWalk(npc.parts, dt, 0, false, npc);
+          if (npc.glbCtrl) modelLoader.updateCharacter(npc.glbCtrl, dt, 0, false); else animateHumanWalk(npc.parts, dt, 0, false, npc);
           npc.punchTimer += dt * 7;
           npc.parts.rightArm.rotation.x = -Math.abs(Math.sin(npc.punchTimer)) * 1.65;
           if (npc.attackCooldown <= 0) {
@@ -418,7 +423,7 @@ export class NPCManager {
           npc.turnTimer = 2 + Math.random() * 2;
         }
         npc.mesh.rotation.y = Math.atan2(npc.dir.x, npc.dir.z);
-        animateHumanWalk(npc.parts, dt, npc.speed, false, npc);
+        if (npc.glbCtrl) modelLoader.updateCharacter(npc.glbCtrl, dt, npc.speed, false); else animateHumanWalk(npc.parts, dt, npc.speed, false, npc);
       }
 
       const dx = npc.mesh.position.x - playerPos.x;

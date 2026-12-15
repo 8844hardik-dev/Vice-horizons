@@ -299,3 +299,29 @@ export function animateHumanWalk(parts, dt, speed, sprinting, phaseObj) {
     parts.torso.rotation.y = THREE.MathUtils.lerp(parts.torso.rotation.y, 0, damp);
   }
 }
+
+export function animateHumanSwim(parts, dt, speed, sprinting, phaseObj) {
+  const active = speed > 0.35;
+  const freq = active ? (sprinting ? 10.5 : 7.5) : 3.0;
+  phaseObj.walkPhase += dt * freq;
+  const s = Math.sin(phaseObj.walkPhase);
+
+  parts.rig.rotation.x = THREE.MathUtils.lerp(parts.rig.rotation.x, active ? 1.15 : 0.22, Math.min(1, dt * 8));
+  parts.rig.position.y = Math.sin(phaseObj.walkPhase * 0.8) * 0.05;
+
+  if (active) {
+    parts.leftArm.rotation.x = -1.8 + s * 1.1;
+    parts.rightArm.rotation.x = -1.8 - s * 1.1;
+    parts.leftElbow.rotation.x = -0.35;
+    parts.rightElbow.rotation.x = -0.35;
+    parts.leftLeg.rotation.x = s * 0.55;
+    parts.rightLeg.rotation.x = -s * 0.55;
+    parts.leftKnee.rotation.x = 0.25;
+    parts.rightKnee.rotation.x = 0.25;
+  } else {
+    parts.leftArm.rotation.x = -0.8 + s * 0.25;
+    parts.rightArm.rotation.x = -0.8 - s * 0.25;
+    parts.leftLeg.rotation.x = s * 0.28;
+    parts.rightLeg.rotation.x = -s * 0.28;
+  }
+}

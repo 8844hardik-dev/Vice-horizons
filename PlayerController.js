@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { WORLD_CONFIG } from './worldConfig.js';
-import { createHumanRig, animateHumanWalk } from './HumanRig.js';
+import { createHumanRig, animateHumanWalk, animateHumanSwim } from './HumanRig.js';
+import { isLandOrBridge } from './CityGenerator.js';
+import { modelLoader } from './ModelLoader.js';
 import { buildWeaponPropMesh } from './WeaponSystem.js';
 
 export class PlayerController {
@@ -8,7 +10,9 @@ export class PlayerController {
     this.scene = scene;
     this.physicsWorld = physicsWorld;
 
-    const rigObj = createHumanRig({
+    const glbPlayer = modelLoader.instantiateCharacter('player', true);
+    const rigObj = glbPlayer ? null : createHumanRig({
+      gender: 'male',
       shirtColor: '#1ec8c8',
       pantsColor: '#e6d7b9',
       skinColor: '#e0a988',
@@ -16,8 +20,16 @@ export class PlayerController {
       hasShades: true,
       castShadow: true
     });
-    this.mesh = rigObj.root;
-    this.parts = rigObj.parts;
+    this.glbCtrl = glbPlayer ? glbPlayer.glbCtrl : null;
+    this.mesh = glbPlayer ? glbPlayer.root : rigObj.root;
+    this.parts = rigObj ? rigObj.parts : {
+      rig: this.mesh,
+      torso: this.mesh,
+      rightArm: this.mesh,
+      rightElbow: this.mesh,
+      leftArm: this.mesh,
+      leftElbow: this.mesh
+    };
     scene.add(this.mesh);
 
     // 3rd-person held weapon props on right hand
@@ -58,6 +70,14 @@ export class PlayerController {
     this.onWasted = null;
 
     this.inInterior = false;
+    this.inWater = false;
+    this._swimRipple = new THREE.Mesh(
+      new THREE.RingGeometry(0.45, 0.72, 24),
+      new THREE.MeshBasicMaterial({ color: '#bae6fd', transparent: true, opacity: 0.55, side: THREE.DoubleSide })
+    );
+    this._swimRipple.rotation.x = -Math.PI / 2;
+    this._swimRipple.visible = false;
+    scene.add(this._swimRipple);
     this.yaw = 0;
     this.cameraYaw = 0;
     this.cameraPitch = 0.24;
@@ -409,7 +429,9 @@ export class PlayerController {
 
     const sprinting = this.touchSprint || this.keys.has('ShiftLeft') || this.keys.has('ShiftRight');
     this.isSprinting = sprinting;
-    const maxSpeed = (sprinting ? 11.5 : 6.4) * (this.speedBoostTimer > 0 ? 1.35 : 1.0);
+    this.inWater = !this.inInterior && !this.inVehicle && !this.inHelicopter && !isLandOrBridge(this.position.x, this.position.z);
+    const baseSpd = this.inWater ? (sprinting ? 6.8 : 4.8) : (sprinting ? 11.5 : 6.4);
+    const maxSpeed = baseSpd * (this.speedBoostTimer > 0 ? 1.35 : 1.0);
 
     const sin = Math.sin(this.cameraYaw);
     const cos = Math.cos(this.cameraYaw);
@@ -487,11 +509,30 @@ export class PlayerController {
 
     const synced = this.body.translation();
     this.position.set(synced.x, synced.y - 0.9, synced.z);
-    this.mesh.position.copy(this.position);
+    this.mesh.position.set(
+      this.position.x,
+      this.inWater ? this.position.y - 0.78 : this.position.y,
+      this.position.z
+    );
     this.mesh.rotation.y = this.yaw;
 
+    if (this._swimRipple) {
+      this._swimRipple.visible = this.inWater;
+      if (this.inWater) {
+        const pulse = 1.0 + Math.sin(performance.now() * 0.008) * 0.18;
+        this._swimRipple.position.set(this.position.x, -0.16, this.position.z);
+        this._swimRipple.scale.set(pulse, pulse, 1);
+      }
+    }
+
     this.horizSpeed = Math.hypot(vx, vz);
-    animateHumanWalk(this.parts, dt, this.horizSpeed, sprinting, this);
+    if (this.inWater) {
+      if (this.glbCtrl) modelLoader.updateCharacter(this.glbCtrl, dt, this.horizSpeed, sprinting, true);
+      else animateHumanSwim(this.parts, dt, this.horizSpeed, sprinting, this);
+    } else {
+      if (this.glbCtrl) modelLoader.updateCharacter(this.glbCtrl, dt, this.horizSpeed, sprinting, false);
+      else animateHumanWalk(this.parts, dt, this.horizSpeed, sprinting, this);
+    }
 
     if (this.punchTimer > 0) {
       this.punchTimer -= dt;

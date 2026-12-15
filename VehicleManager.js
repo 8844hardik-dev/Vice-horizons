@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { WORLD_CONFIG } from './worldConfig.js';
 import { isLandOrBridge } from './CityGenerator.js';
 import { buildVehicleMesh } from './VehicleModels.js';
+import { modelLoader } from './ModelLoader.js';
 
 const CAR_COLORS = ['#ff2a85', '#2ce8f5', '#ffd166', '#ff6b35', '#f8f9fa'];
 
@@ -17,7 +18,7 @@ class Vehicle {
     this.speedKmh = 0;
     this.copDeployed = false;
 
-    const built = buildVehicleMesh(type, colorHex);
+    const built = modelLoader.instantiateVehicle(type, colorHex) || buildVehicleMesh(type, colorHex);
     this.mesh = built.group;
     this.wheels = built.wheels;
     this.tailMat = built.tailMat;
@@ -233,7 +234,8 @@ export class VehicleManager {
 
     for (let i = 0; i < WORLD_CONFIG.MAX_VEHICLES; i++) {
       const isPolice = i >= WORLD_CONFIG.MAX_VEHICLES - 2;
-      const type = isPolice ? 'POLICE' : i % 2 === 0 ? 'CHEETAH' : 'STINGER';
+      const types = ['CHEETAH', 'STINGER', 'FERRARI'];
+      const type = isPolice ? 'POLICE' : types[i % types.length];
       const color = CAR_COLORS[i % CAR_COLORS.length];
       const spot = initialSpots[i % initialSpots.length];
       const v = new Vehicle(scene, physicsWorld, spot.x, spot.z, spot.yaw, color, type);

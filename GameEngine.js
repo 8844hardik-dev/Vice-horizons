@@ -20,6 +20,7 @@ import { Helicopter } from './Helicopter.js';
 import { SoundManager } from './SoundManager.js';
 import { ClubInterior } from './ClubInterior.js';
 import { SusanooSystem } from './SusanooSystem.js';
+import { modelLoader } from './ModelLoader.js';
 
 export class GameEngine {
   constructor(canvas, ui) {
@@ -140,8 +141,11 @@ export class GameEngine {
     onStage(12, 'Initializing Rapier WASM physics...');
     await this.physicsWorld.init();
 
+    onStage(25, 'Loading 3D models & textures...');
+    await modelLoader.preloadAll();
+
     onStage(35, 'Building Vice City sunset atmosphere & world border...');
-    this.atmosphere = new SunsetAtmosphere(this.scene);
+    this.atmosphere = new SunsetAtmosphere(this.scene, this.renderer);
     this.blobShadows = new BlobShadows(this.scene, this.atmosphere.sunDir);
     this.chunkStreamer = new ChunkStreamer(this.scene, this.physicsWorld);
     this.worldBorder = new WorldBorder(this.scene);
@@ -701,7 +705,7 @@ export class GameEngine {
         this.physicsWorld.step(dt);
         this.player.update(dt, this.camera);
         this.chunkStreamer.update(this.player.position, dt);
-        this.atmosphere.update(this.player.position, dt);
+        this.atmosphere.update(this.player.position, dt, this.player.inVehicle ? this.player.inVehicle.getPosition() : null);
         if (!this.club.inClub) this.worldBorder.update(this.player.position, dt);
 
         this.weapons.update(
@@ -945,7 +949,7 @@ export class GameEngine {
       this.ui.speedometer.classList.remove('hidden');
       this.ui.statSpeed.textContent = `${this.player.horizSpeed}`;
     } else {
-      this.ui.hudMode.textContent = 'ON FOOT';
+      this.ui.hudMode.textContent = this.player.inWater ? 'SWIMMING' : 'ON FOOT';
       this.ui.speedometer.classList.add('hidden');
       const hp = this.helicopter.getPosition();
       const nearHeli = !this.helicopter.driver && Math.hypot(hp.x - this.player.position.x, hp.z - this.player.position.z) < 5.4;

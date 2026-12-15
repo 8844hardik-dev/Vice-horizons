@@ -243,21 +243,29 @@ export class CityGenerator {
 
         void main() {
           vec3 base = texture2D(uTex, vUv * ${vertical ? 'vec2(1.0, 6.0)' : 'vec2(6.0, 1.0)'}).rgb;
+          // Darker rain-soaked asphalt
+          base *= 0.72;
           vec3 viewDir = normalize(cameraPosition - vWorldPos);
-          float fresnel = pow(1.0 - max(dot(viewDir, vec3(0.0, 1.0, 0.0)), 0.0), 3.0);
+          float fresnel = pow(1.0 - max(dot(viewDir, vec3(0.0, 1.0, 0.0)), 0.0), 2.6);
 
-          // Wet puddle patches
-          float puddle = smoothstep(0.45, 0.72, noise(vWorldPos.xz * 0.09));
-          vec3 skyRefl = mix(vec3(0.32, 0.14, 0.38), vec3(1.0, 0.52, 0.42), fresnel);
+          // Multi-scale after-rain puddles
+          float n1 = noise(vWorldPos.xz * 0.08);
+          float n2 = noise(vWorldPos.xz * 0.24);
+          float puddle = smoothstep(0.42, 0.66, n1 * 0.7 + n2 * 0.3);
 
-          // Sun & neon specular sheen
+          // Sunset sky + neon pink/cyan puddle reflection
+          float neonWave = sin(vWorldPos.x * 0.14 + vWorldPos.z * 0.11);
+          vec3 neonCol = mix(vec3(1.0, 0.18, 0.55), vec3(0.17, 0.91, 0.96), smoothstep(-0.6, 0.6, neonWave));
+          vec3 skyRefl = mix(vec3(0.35, 0.16, 0.42), vec3(1.0, 0.56, 0.42), fresnel);
+          vec3 puddleRefl = mix(skyRefl, neonCol, 0.32 * puddle);
+
+          // Sun & streetlamp specular sheen
           vec3 halfVec = normalize(uSunDir + viewDir);
-          float spec = pow(max(dot(vec3(0.0, 1.0, 0.0), halfVec), 0.0), 36.0) * (0.4 + puddle * 0.9);
+          float spec = pow(max(dot(vec3(0.0, 1.0, 0.0), halfVec), 0.0), 48.0) * (0.45 + puddle * 1.15);
 
-          vec3 col = mix(base, skyRefl, fresnel * (0.28 + puddle * 0.42));
-          col += vec3(1.0, 0.78, 0.55) * spec * 0.55;
+          vec3 col = mix(base, puddleRefl, clamp(fresnel * 0.45 + puddle * (0.28 + fresnel * 0.45), 0.0, 0.88));
+          col += vec3(1.0, 0.80, 0.58) * spec * 0.65;
 
-          // Distance sunset fog blend
           float dist = length(cameraPosition - vWorldPos);
           float fogFactor = 1.0 - exp(-pow(dist * 0.0021, 2.0));
           col = mix(col, vec3(0.89, 0.427, 0.51), clamp(fogFactor, 0.0, 1.0));
@@ -308,8 +316,9 @@ export class CityGenerator {
           col = mix(col, skyCol, fresnel * 0.72);
 
           vec3 halfVec = normalize(uSunDir + viewDir);
-          float spec = pow(max(dot(normal, halfVec), 0.0), 72.0);
-          col += vec3(1.0, 0.85, 0.62) * spec * 1.35;
+          float spec = pow(max(dot(normal, halfVec), 0.0), 56.0);
+          float sunPath = pow(max(dot(normal, halfVec), 0.0), 12.0) * 0.45;
+          col += vec3(1.0, 0.88, 0.68) * (spec * 1.65 + sunPath);
 
           float foam = smoothstep(0.68, 0.92, abs(n1 + n2) * 0.55);
           col += vec3(0.75, 0.92, 0.96) * foam * 0.28;
@@ -482,15 +491,31 @@ export class CityGenerator {
 
       if (isBridgeChunk(cx, cz)) {
         const roadW = 14;
-        const deckGeo = new THREE.BoxGeometry(size, 0.35, roadW + 2);
-        const deck = new THREE.Mesh(deckGeo, this.sharedDetailMat);
-        deck.position.set(0, -0.1, -size * 0.5 + roadW * 0.5);
-        const roadXGeo = new THREE.PlaneGeometry(size, roadW);
+        const bz = -size * 0.5 + roadW * 0.5;
+        const woodMat = new THREE.MeshStandardMaterial({ color: '#6b4c35', roughness: 0.85 });
+        const railMat = new THREE.MeshStandardMaterial({ color: '#4a3323', roughness: 0.8 });
+
+        const deck = new THREE.Mesh(new THREE.BoxGeometry(size, 0.38, roadW + 3.2), woodMat);
+        deck.position.set(0, -0.1, bz);
+        const roadXGeo = new THREE.PlaneGeometry(size, roadW - 2.0);
         roadXGeo.rotateX(-Math.PI / 2);
         const roadX = new THREE.Mesh(roadXGeo, this.sharedRoadMatX);
         roadX.userData.matRole = 'roadX';
-        roadX.position.set(0, 0.09, -size * 0.5 + roadW * 0.5);
+        roadX.position.set(0, 0.1, bz);
         group.add(deck, roadX);
+
+        // Wooden Pier Side Railings & Pilings
+        for (const side of [-1, 1]) {
+          const rz = bz + side * (roadW * 0.5 + 1.15);
+          const rail = new THREE.Mesh(new THREE.BoxGeometry(size, 0.12, 0.16), railMat);
+          rail.position.set(0, 0.95, rz);
+          group.add(rail);
+          for (let px = -45; px <= 45; px += 15) {
+            const post = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.16, 2.2, 6), railMat);
+            post.position.set(px, 0.05, rz);
+            group.add(post);
+          }
+        }
       }
       return { group, buildingBoxes, propShadows, district };
     }
@@ -549,7 +574,7 @@ export class CityGenerator {
     const padOz = hasRoadX ? roadW * 0.5 : 0;
     const padGeo = new THREE.BoxGeometry(padW, 0.18, padD);
     const padMat = new THREE.MeshStandardMaterial({
-      color: district === 'BEACH_STRIP' ? '#dfc3a0' : '#695f82',
+      color: (district === 'BEACH_STRIP' || district === 'OCEAN_BEACH' || district === 'WASHINGTON_BEACH') ? '#c98b7c' : '#695f82',
       roughness: 0.9
     });
     const pad = new THREE.Mesh(padGeo, padMat);

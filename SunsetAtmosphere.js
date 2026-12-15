@@ -2,11 +2,16 @@ import * as THREE from 'three';
 import { WORLD_CONFIG } from './worldConfig.js';
 
 export class SunsetAtmosphere {
-  constructor(scene) {
+  constructor(scene, renderer) {
     this.scene = scene;
+    this.renderer = renderer;
     this.quality = WORLD_CONFIG.DEFAULT_QUALITY;
     this.inClub = false;
     this._time = 0;
+
+    this.isMobile =
+      /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) ||
+      ('ontouchstart' in window && window.innerWidth < 1024);
 
     this.sunDir = new THREE.Vector3(
       WORLD_CONFIG.SUN_DIRECTION.x,
@@ -14,13 +19,11 @@ export class SunsetAtmosphere {
       WORLD_CONFIG.SUN_DIRECTION.z
     ).normalize();
 
-    // Warm Vice City sunset horizon fog
     this.fogColor = new THREE.Color('#e36d82');
     this.clubBgColor = new THREE.Color('#090414');
     scene.fog = new THREE.FogExp2(this.fogColor, WORLD_CONFIG.FOG_DENSITY);
 
-    // Brighter ambient hemisphere fill for crisp roads and buildings
-    this.hemiLight = new THREE.HemisphereLight('#ffc0a8', '#523b73', 1.4);
+    this.hemiLight = new THREE.HemisphereLight('#ffc0a8', '#523b73', 1.45);
     scene.add(this.hemiLight);
 
     this.skyMatShader = this._createSkyShaderMat();
@@ -30,18 +33,15 @@ export class SunsetAtmosphere {
       depthWrite: false,
       fog: false
     });
-    this.skyMesh = new THREE.Mesh(new THREE.SphereGeometry(1400, 24, 16), this.skyMatShader);
+    this.skyMesh = new THREE.Mesh(new THREE.SphereGeometry(1400, 28, 18), this.skyMatShader);
     this.skyMesh.frustumCulled = false;
     scene.add(this.skyMesh);
 
-    // Tight directional sun light — ONLY casts real-time shadow around the player
-    this.sunLight = new THREE.DirectionalLight('#ffc987', 3.0);
+    this.sunLight = new THREE.DirectionalLight('#ffc987', 3.1);
     this.sunLight.castShadow = true;
     const ext = WORLD_CONFIG.PLAYER_SHADOW_EXTENT;
-    this.sunLight.shadow.mapSize.set(
-      WORLD_CONFIG.PLAYER_SHADOW_MAP_SIZE,
-      WORLD_CONFIG.PLAYER_SHADOW_MAP_SIZE
-    );
+    const shadowSize = this.isMobile ? WORLD_CONFIG.PLAYER_SHADOW_MAP_SIZE : 1024;
+    this.sunLight.shadow.mapSize.set(shadowSize, shadowSize);
     this.sunLight.shadow.camera.left = -ext;
     this.sunLight.shadow.camera.right = ext;
     this.sunLight.shadow.camera.top = ext;
@@ -54,6 +54,26 @@ export class SunsetAtmosphere {
     scene.add(this.sunTarget);
     this.sunLight.target = this.sunTarget;
     scene.add(this.sunLight);
+
+    // Procedural Sunset PMREM Environment Map (gives HDRI reflections on .glb cars & metal!)
+    this.envTarget = null;
+    if (renderer) {
+      this._buildSunsetEnvMap();
+    }
+
+    // Live CubeCamera reflections on PC HIGH mode
+    this.cubeRT = !this.isMobile ? new THREE.WebGLCubeRenderTarget(128, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }) : null;
+    this.cubeCam = this.cubeRT ? new THREE.CubeCamera(0.5, 450, this.cubeRT) : null;
+    this._cubeFrame = 0;
+  }
+
+  _buildSunsetEnvMap() {
+    const pmrem = new THREE.PMREMGenerator(this.renderer);
+    const envScene = new THREE.Scene();
+    const dome = new THREE.Mesh(new THREE.SphereGeometry(50, 16, 12), this.skyMatShader);
+    envScene.add(dome);
+    this.envTarget = pmrem.fromScene(envScene, 0.04);
+    pmrem.dispose();
   }
 
   _createSkyShaderMat() {
@@ -63,12 +83,12 @@ export class SunsetAtmosphere {
       fog: false,
       uniforms: {
         uTime: { value: 0 },
-        uClouds: { value: 0 },
+        uClouds: { value: 1 },
         uSunDir: { value: this.sunDir.clone() },
-        uZenith: { value: new THREE.Color('#1f0f44') },
-        uMidSky: { value: new THREE.Color('#9c2c77') },
-        uHorizon: { value: new THREE.Color('#ff8e62') },
-        uSunGlow: { value: new THREE.Color('#ffe599') }
+        uZenith: { value: new THREE.Color('#2a1654') },
+        uMidSky: { value: new THREE.Color('#d15586') },
+        uHorizon: { value: new THREE.Color('#ff9c6e') },
+        uSunGlow: { value: new THREE.Color('#fff0b3') }
       },
       vertexShader: `
         varying vec3 vWorldDir;
@@ -101,24 +121,33 @@ export class SunsetAtmosphere {
             u.y
           );
         }
+        float fbm(vec2 p) {
+          float v = 0.0;
+          v += 0.55 * noise(p);
+          v += 0.30 * noise(p * 2.1);
+          v += 0.15 * noise(p * 4.3);
+          return v;
+        }
 
         void main() {
           vec3 dir = normalize(vWorldDir);
           float h = clamp(dir.y, 0.0, 1.0);
 
-          vec3 col = mix(uHorizon, uMidSky, smoothstep(0.0, 0.28, h));
-          col = mix(col, uZenith, smoothstep(0.22, 0.82, h));
+          vec3 col = mix(uHorizon, uMidSky, smoothstep(0.0, 0.26, h));
+          col = mix(col, uZenith, smoothstep(0.20, 0.80, h));
 
           float sunDot = max(dot(dir, normalize(uSunDir)), 0.0);
-          float halo = pow(sunDot, 10.0) * 0.55;
-          float disc = smoothstep(0.9965, 0.9992, sunDot) * 2.2;
+          float halo = pow(sunDot, 9.0) * 0.65;
+          float disc = smoothstep(0.9965, 0.9993, sunDot) * 2.5;
           col += uSunGlow * (halo + disc);
 
-          if (uClouds > 0.5 && dir.y > 0.03) {
-            vec2 uv = dir.xz / (dir.y + 0.18) * 1.4 + vec2(uTime * 0.012, uTime * 0.005);
-            float n = noise(uv) * 0.6 + noise(uv * 2.3) * 0.4;
-            float cloudMask = smoothstep(0.54, 0.82, n) * smoothstep(0.03, 0.22, dir.y) * 0.42;
-            vec3 cloudCol = mix(vec3(0.98, 0.48, 0.56), vec3(1.0, 0.82, 0.64), pow(sunDot, 3.0));
+          if (uClouds > 0.5 && dir.y > 0.02) {
+            vec2 uv = dir.xz / (dir.y + 0.16) * 1.3 + vec2(uTime * 0.01, uTime * 0.004);
+            float n = fbm(uv);
+            float cloudMask = smoothstep(0.48, 0.80, n) * smoothstep(0.02, 0.18, dir.y) * 0.55;
+            vec3 cloudShadow = vec3(0.42, 0.18, 0.45);
+            vec3 cloudLit = mix(vec3(0.98, 0.52, 0.56), vec3(1.0, 0.86, 0.66), pow(sunDot, 2.5));
+            vec3 cloudCol = mix(cloudShadow, cloudLit, smoothstep(0.45, 0.78, n));
             col = mix(col, cloudCol, cloudMask);
           }
 
@@ -133,39 +162,59 @@ export class SunsetAtmosphere {
     if (quality === 'LOW') {
       this.skyMesh.material = this.skyMatBasic;
       this.sunLight.castShadow = false;
+      this.scene.environment = null;
     } else {
       this.skyMesh.material = this.skyMatShader;
-      this.skyMatShader.uniforms.uClouds.value = quality === 'HIGH' ? 1.0 : 0.0;
+      this.skyMatShader.uniforms.uClouds.value = quality === 'HIGH' ? 1.0 : 0.4;
       this.sunLight.castShadow = !this.inClub;
+      if (!this.inClub && this.envTarget) {
+        this.scene.environment = this.envTarget.texture;
+        this.scene.environmentIntensity = quality === 'HIGH' ? 0.9 : 0.45;
+      }
     }
   }
 
   setClubMode(inClub) {
     this.inClub = inClub;
     if (inClub) {
-      // Kill outdoor sun & sky reflections inside Club Malibu
       this.sunLight.intensity = 0;
       this.sunLight.castShadow = false;
       this.hemiLight.intensity = 0.28;
       this.skyMesh.visible = false;
       this.scene.background = this.clubBgColor;
+      this.scene.environment = null;
       this.scene.fog.density = 0;
     } else {
-      this.sunLight.intensity = 3.0;
+      this.sunLight.intensity = 3.1;
       this.sunLight.castShadow = this.quality !== 'LOW';
-      this.hemiLight.intensity = 1.4;
+      this.hemiLight.intensity = 1.45;
       this.skyMesh.visible = true;
       this.scene.background = null;
       this.scene.fog.density = WORLD_CONFIG.FOG_DENSITY;
+      if (this.quality !== 'LOW' && this.envTarget) {
+        this.scene.environment = this.envTarget.texture;
+        this.scene.environmentIntensity = this.quality === 'HIGH' ? 0.9 : 0.45;
+      }
     }
   }
 
-  update(playerPos, dt = 0.016) {
+  update(playerPos, dt = 0.016, drivenVehiclePos = null) {
     this._time += dt;
     this.skyMatShader.uniforms.uTime.value = this._time;
     this.skyMesh.position.set(playerPos.x, 0, playerPos.z);
 
     if (this.inClub) return;
+
+    // On PC HIGH mode, periodically update live CubeCamera environment reflection around player/car
+    if (!this.isMobile && this.quality === 'HIGH' && this.cubeCam && this.cubeRT) {
+      this._cubeFrame++;
+      if (this._cubeFrame % 6 === 0) {
+        const p = drivenVehiclePos || playerPos;
+        this.cubeCam.position.set(p.x, p.y + 1.6, p.z);
+        this.cubeCam.update(this.renderer, this.scene);
+        this.scene.environment = this.cubeRT.texture;
+      }
+    }
 
     const snap = 0.5;
     const tx = Math.round(playerPos.x / snap) * snap;

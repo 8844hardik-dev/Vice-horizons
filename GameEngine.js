@@ -127,10 +127,12 @@ export class GameEngine {
 
     this.club.onEnterClub = () => {
       this.chunkStreamer.paused = true;
+      this.worldBorder.group.visible = false;
       this.showToast('WELCOME TO CLUB MALIBU!', 2.4);
     };
     this.club.onExitClub = () => {
       this.chunkStreamer.paused = false;
+      this.worldBorder.group.visible = true;
       this.showToast('EXITED CLUB • GUARDS CLEARED', 2.2);
     };
     this.club.onGuardShoot = (from, to) => {
@@ -657,7 +659,7 @@ export class GameEngine {
         this.player.update(dt, this.camera);
         this.chunkStreamer.update(this.player.position, dt);
         this.atmosphere.update(this.player.position);
-        this.worldBorder.update(this.player.position, dt);
+        if (!this.club.inClub) this.worldBorder.update(this.player.position, dt);
 
         this.weapons.update(
           dt,

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { WORLD_CONFIG } from './worldConfig.js';
+import { isLandOrBridge } from './CityGenerator.js';
 import { createHumanRig, animateHumanWalk } from './HumanRig.js';
 import { buildWeaponPropMesh } from './WeaponSystem.js';
 
@@ -8,23 +9,36 @@ const SHIRT_COLORS = ['#ff6b9d', '#ffe066', '#72efdd', '#c77dff', '#ffffff', '#f
 function snapToSidewalk(x, z) {
   const s = WORLD_CONFIG.CHUNK_SIZE;
   const maxIsland = (WORLD_CONFIG.ISLAND_RADIUS - 1) * s;
-  const cx = THREE.MathUtils.clamp(Math.floor((x + s * 0.5) / s), -WORLD_CONFIG.ISLAND_RADIUS, WORLD_CONFIG.ISLAND_RADIUS - 1);
-  const cz = THREE.MathUtils.clamp(Math.floor((z + s * 0.5) / s), -WORLD_CONFIG.ISLAND_RADIUS, WORLD_CONFIG.ISLAND_RADIUS - 1);
-  const lx = x - cx * s;
-  const lz = z - cz * s;
+  const snap = (px, pz) => {
+    const cx = THREE.MathUtils.clamp(Math.floor((px + s * 0.5) / s), -WORLD_CONFIG.ISLAND_RADIUS, WORLD_CONFIG.ISLAND_RADIUS - 1);
+    const cz = THREE.MathUtils.clamp(Math.floor((pz + s * 0.5) / s), -WORLD_CONFIG.ISLAND_RADIUS, WORLD_CONFIG.ISLAND_RADIUS - 1);
+    const lx = px - cx * s;
+    const lz = pz - cz * s;
 
-  const edgeX = lx < 0 ? -33 : 48;
-  const edgeZ = lz < 0 ? -33 : 48;
-  if (Math.abs(lx - edgeX) < Math.abs(lz - edgeZ)) {
+    const edgeX = lx < 0 ? -33 : 48;
+    const edgeZ = lz < 0 ? -33 : 48;
+    if (Math.abs(lx - edgeX) < Math.abs(lz - edgeZ)) {
+      return {
+        x: THREE.MathUtils.clamp(cx * s + edgeX, -maxIsland, maxIsland),
+        z: THREE.MathUtils.clamp(Math.max(cz * s - 33, Math.min(cz * s + 48, pz)), -maxIsland, maxIsland)
+      };
+    }
     return {
-      x: THREE.MathUtils.clamp(cx * s + edgeX, -maxIsland, maxIsland),
-      z: THREE.MathUtils.clamp(Math.max(cz * s - 33, Math.min(cz * s + 48, z)), -maxIsland, maxIsland)
+      x: THREE.MathUtils.clamp(Math.max(cx * s - 33, Math.min(cx * s + 48, px)), -maxIsland, maxIsland),
+      z: THREE.MathUtils.clamp(cz * s + edgeZ, -maxIsland, maxIsland)
     };
-  }
-  return {
-    x: THREE.MathUtils.clamp(Math.max(cx * s - 33, Math.min(cx * s + 48, x)), -maxIsland, maxIsland),
-    z: THREE.MathUtils.clamp(cz * s + edgeZ, -maxIsland, maxIsland)
   };
+
+  const p = snap(x, z);
+  if (isLandOrBridge(p.x, p.z)) return p;
+  for (let r = 60; r <= 240; r += 60) {
+    for (let a = 0; a < 8; a++) {
+      const ang = (a / 8) * Math.PI * 2;
+      const cand = snap(x + Math.cos(ang) * r, z + Math.sin(ang) * r);
+      if (isLandOrBridge(cand.x, cand.z)) return cand;
+    }
+  }
+  return x >= 250 ? { x: 567, z: -433 } : { x: -333, z: -433 };
 }
 
 export class NPCManager {
@@ -137,7 +151,8 @@ export class NPCManager {
     cop.attackCooldown = 0.4;
     cop.parts.rig.rotation.set(0, 0, 0);
     cop.mesh.visible = true;
-    cop.mesh.position.set(x, 0, z);
+    const safePos = isLandOrBridge(x, z) ? { x, z } : snapToSidewalk(x, z);
+    cop.mesh.position.set(safePos.x, 0, safePos.z);
   }
 
   spawnCopNear(playerPos) {
@@ -345,8 +360,12 @@ export class NPCManager {
         // Armed NPCs or Cops can shoot at medium range if not in melee range
         if (npc.hasPistol && dist > 3.5 && dist < 24) {
           const chaseSpeed = npc.isCop ? 4.4 : 3.2;
-          npc.mesh.position.x += npc.dir.x * chaseSpeed * dt;
-          npc.mesh.position.z += npc.dir.z * chaseSpeed * dt;
+          const nx = npc.mesh.position.x + npc.dir.x * chaseSpeed * dt;
+          const nz = npc.mesh.position.z + npc.dir.z * chaseSpeed * dt;
+          if (isLandOrBridge(nx, nz)) {
+            npc.mesh.position.x = nx;
+            npc.mesh.position.z = nz;
+          }
           animateHumanWalk(npc.parts, dt, chaseSpeed, false, npc);
           npc.parts.rightArm.rotation.x = -1.45;
           if (npc.attackCooldown <= 0) {
@@ -360,8 +379,12 @@ export class NPCManager {
           }
         } else if (dist > 1.7) {
           const chaseSpeed = npc.isCop ? 5.6 : 4.8;
-          npc.mesh.position.x += npc.dir.x * chaseSpeed * dt;
-          npc.mesh.position.z += npc.dir.z * chaseSpeed * dt;
+          const nx = npc.mesh.position.x + npc.dir.x * chaseSpeed * dt;
+          const nz = npc.mesh.position.z + npc.dir.z * chaseSpeed * dt;
+          if (isLandOrBridge(nx, nz)) {
+            npc.mesh.position.x = nx;
+            npc.mesh.position.z = nz;
+          }
           animateHumanWalk(npc.parts, dt, chaseSpeed, true, npc);
         } else {
           animateHumanWalk(npc.parts, dt, 0, false, npc);
@@ -380,15 +403,22 @@ export class NPCManager {
           npc.dir.applyAxisAngle(new THREE.Vector3(0, 1, 0), turn).normalize();
         }
 
-        npc.mesh.position.x += npc.dir.x * npc.speed * dt;
-        npc.mesh.position.z += npc.dir.z * npc.speed * dt;
+        const nx = npc.mesh.position.x + npc.dir.x * npc.speed * dt;
+        const nz = npc.mesh.position.z + npc.dir.z * npc.speed * dt;
+        if (isLandOrBridge(nx, nz)) {
+          npc.mesh.position.x = nx;
+          npc.mesh.position.z = nz;
+        } else {
+          npc.dir.negate();
+          npc.turnTimer = 2 + Math.random() * 2;
+        }
         npc.mesh.rotation.y = Math.atan2(npc.dir.x, npc.dir.z);
         animateHumanWalk(npc.parts, dt, npc.speed, false, npc);
       }
 
       const dx = npc.mesh.position.x - playerPos.x;
       const dz = npc.mesh.position.z - playerPos.z;
-      if (!npc.isCop && (Math.abs(dx) > maxDist || Math.abs(dz) > maxDist)) {
+      if (!npc.isCop && (!isLandOrBridge(npc.mesh.position.x, npc.mesh.position.z) || Math.abs(dx) > maxDist || Math.abs(dz) > maxDist)) {
         const ang = Math.random() * Math.PI * 2;
         const p = snapToSidewalk(playerPos.x + Math.cos(ang) * 48, playerPos.z + Math.sin(ang) * 48);
         npc.mesh.position.set(p.x, 0, p.z);

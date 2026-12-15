@@ -57,6 +57,7 @@ export class PlayerController {
     this._onDrinkDone = null;
     this.onWasted = null;
 
+    this.inInterior = false;
     this.yaw = 0;
     this.cameraYaw = 0;
     this.cameraPitch = 0.24;
@@ -463,23 +464,25 @@ export class PlayerController {
         this._ropeMesh.lookAt(this.grapple.target);
       }
     } else {
-      if (wantJump && this._jumpCooldown <= 0 && pos.y < 1.25) {
+      if (wantJump && this._jumpCooldown <= 0 && pos.y < (this.inInterior ? 261.25 : 1.25)) {
         vy = 8.2;
         this._jumpCooldown = 0.45;
       }
       this.body.setLinvel({ x: vx, y: vy, z: vz }, true);
     }
 
-    const lim = WORLD_CONFIG.BORDER_LIMIT - 2;
-    if (Math.abs(pos.x) > lim || Math.abs(pos.z) > lim) {
-      this.body.setTranslation(
-        {
-          x: THREE.MathUtils.clamp(pos.x, -lim, lim),
-          y: pos.y,
-          z: THREE.MathUtils.clamp(pos.z, -lim, lim)
-        },
-        true
-      );
+    if (!this.inInterior) {
+      const lim = WORLD_CONFIG.BORDER_LIMIT - 2;
+      if (Math.abs(pos.x) > lim || Math.abs(pos.z) > lim) {
+        this.body.setTranslation(
+          {
+            x: THREE.MathUtils.clamp(pos.x, -lim, lim),
+            y: pos.y,
+            z: THREE.MathUtils.clamp(pos.z, -lim, lim)
+          },
+          true
+        );
+      }
     }
 
     const synced = this.body.translation();

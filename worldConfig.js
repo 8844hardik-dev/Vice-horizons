@@ -9,8 +9,8 @@ export const WORLD_CONFIG = {
 
   // Streaming rings
   ACTIVE_RING_RADIUS: 1, // 3x3 active chunks around player
-  HORIZON_RING_RADIUS: 5, // 11x11 distant horizon ring
-  MAX_CHUNKS_PER_FRAME: 2,
+  HORIZON_RING_RADIUS: 3, // 7x7 dynamic streaming ring
+  MAX_CHUNKS_PER_FRAME: 1,
 
   // Memory & performance budget (4GB RAM / iGPU friendly)
   MAX_PIXEL_RATIO: 1.5,
@@ -28,7 +28,7 @@ export const WORLD_CONFIG = {
 
   // Sunset atmosphere & fog
   SUN_DIRECTION: { x: -0.68, y: 0.24, z: -0.69 },
-  FOG_DENSITY: 0.0017,
+  FOG_DENSITY: 0.0021,
 
   // Entity pools
   MAX_VEHICLES: 9,

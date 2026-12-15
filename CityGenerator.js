@@ -20,6 +20,19 @@ export function isBridgeChunk(cx, cz) {
   return cx >= -1 && cx <= 2 && BAY_BRIDGES_CZ.includes(cz);
 }
 
+export function isLandOrBridge(x, z) {
+  const s = WORLD_CONFIG.CHUNK_SIZE;
+  const cx = Math.floor((x + s * 0.5) / s);
+  const cz = Math.floor((z + s * 0.5) / s);
+  if (getDistrict(cx, cz) !== 'OCEAN') return true;
+  if (isBridgeChunk(cx, cz)) {
+    const bridgeZ = cz * s - 43;
+    if (Math.abs(z - bridgeZ) <= 9) return true;
+  }
+  if (x >= 1045 && x <= 1430 && Math.abs(z - (-40)) <= 95) return true;
+  return false;
+}
+
 export function getDistrict(cx, cz) {
   const r = WORLD_CONFIG.ISLAND_RADIUS;
   if (cx < -r || cx >= r || cz < -r || cz >= r) return 'OCEAN';

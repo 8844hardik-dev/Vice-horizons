@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { WORLD_CONFIG } from './worldConfig.js';
+import { isLandOrBridge } from './CityGenerator.js';
 import { buildVehicleMesh } from './VehicleModels.js';
 
 const CAR_COLORS = ['#ff2a85', '#2ce8f5', '#ffd166', '#ff6b35', '#f8f9fa'];
@@ -147,17 +148,26 @@ class Vehicle {
         }
       }
     } else if (this.hasTrafficDriver) {
-      const targetSpeed = 10.5;
-      const diff = targetSpeed - forwardSpeed;
-      this.body.setLinvel(
-        {
-          x: vel.x + fwdDir.x * diff * dt * 2.5,
-          y: vel.y,
-          z: vel.z + fwdDir.z * diff * dt * 2.5
-        },
-        true
-      );
-      this.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
+      const posNow = this.body.translation();
+      const aheadX = posNow.x + fwdDir.x * 14;
+      const aheadZ = posNow.z + fwdDir.z * 14;
+      if (!isLandOrBridge(aheadX, aheadZ)) {
+        this._setYaw(this.yaw + Math.PI);
+        this.body.setLinvel({ x: -fwdDir.x * 8, y: vel.y, z: -fwdDir.z * 8 }, true);
+        this.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
+      } else {
+        const targetSpeed = 10.5;
+        const diff = targetSpeed - forwardSpeed;
+        this.body.setLinvel(
+          {
+            x: vel.x + fwdDir.x * diff * dt * 2.5,
+            y: vel.y,
+            z: vel.z + fwdDir.z * diff * dt * 2.5
+          },
+          true
+        );
+        this.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
+      }
     } else {
       this.body.setLinvel({ x: vel.x * 0.92, y: vel.y, z: vel.z * 0.92 }, true);
       this.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
@@ -210,8 +220,8 @@ export class VehicleManager {
 
     // Spread initial cars cleanly on distinct roads without stacking
     const initialSpots = [
-      { x: -43, z: -20, yaw: 0 },
-      { x: 57, z: -43, yaw: Math.PI * 0.5 },
+      { x: -343, z: -500, yaw: 0 },
+      { x: 457, z: -443, yaw: Math.PI * 0.5 },
       { x: -343, z: -420, yaw: Math.PI * 0.5 },
       { x: -443, z: -443, yaw: 0 },
       { x: -243, z: -443, yaw: Math.PI * 0.5 },
@@ -304,36 +314,33 @@ export class VehicleManager {
       v.update(dt, keys, driveInput, playerPos, wantedLevel, this.onPoliceDeploy);
       const vp = v.getPosition();
 
-      if (!v.driver && (Math.abs(vp.x - playerPos.x) > recycleR || Math.abs(vp.z - playerPos.z) > recycleR)) {
+      const inWater = !isLandOrBridge(vp.x, vp.z);
+      if (!v.driver && (inWater || Math.abs(vp.x - playerPos.x) > recycleR || Math.abs(vp.z - playerPos.z) > recycleR)) {
         const baseCx = Math.round(playerPos.x / WORLD_CONFIG.CHUNK_SIZE);
         const baseCz = Math.round(playerPos.z / WORLD_CONFIG.CHUNK_SIZE);
-        const offsetX = ((i % 3) - 1);
-        const offsetZ = (Math.floor(i / 3) - 1);
-
-        const snapCx = THREE.MathUtils.clamp(
-          baseCx + offsetX,
-          -WORLD_CONFIG.ISLAND_RADIUS + 1,
-          WORLD_CONFIG.ISLAND_RADIUS - 2
-        );
-        const snapCz = THREE.MathUtils.clamp(
-          baseCz + offsetZ,
-          -WORLD_CONFIG.ISLAND_RADIUS + 1,
-          WORLD_CONFIG.ISLAND_RADIUS - 2
-        );
-
         const vertical = i % 2 === 0;
         const laneShift = ((i * 19) % 52) - 20;
-        let rx = snapCx * WORLD_CONFIG.CHUNK_SIZE - 43 + (vertical ? 0 : laneShift);
-        let rz = snapCz * WORLD_CONFIG.CHUNK_SIZE - 43 + (vertical ? laneShift : 0);
 
-        // Ensure no overlap with any existing vehicle
-        for (let attempt = 0; attempt < 5 && !this._isSpotClear(rx, rz, i); attempt++) {
-          if (vertical) rz += 18;
-          else rx += 18;
-        }
+        for (let tryIdx = 0; tryIdx < 9; tryIdx++) {
+          const offsetX = ((i + tryIdx) % 3) - 1;
+          const offsetZ = (Math.floor((i + tryIdx) / 3) % 3) - 1;
+          const snapCx = THREE.MathUtils.clamp(
+            baseCx + offsetX,
+            -WORLD_CONFIG.ISLAND_RADIUS + 1,
+            WORLD_CONFIG.ISLAND_RADIUS - 2
+          );
+          const snapCz = THREE.MathUtils.clamp(
+            baseCz + offsetZ,
+            -WORLD_CONFIG.ISLAND_RADIUS + 1,
+            WORLD_CONFIG.ISLAND_RADIUS - 2
+          );
 
-        if (this._isSpotClear(rx, rz, i)) {
-          v.teleport(rx, rz, vertical ? 0 : Math.PI * 0.5);
+          const rx = snapCx * WORLD_CONFIG.CHUNK_SIZE - 43 + (vertical ? 0 : laneShift);
+          const rz = snapCz * WORLD_CONFIG.CHUNK_SIZE - 43 + (vertical ? laneShift : 0);
+          if (isLandOrBridge(rx, rz) && this._isSpotClear(rx, rz, i)) {
+            v.teleport(rx, rz, vertical ? 0 : Math.PI * 0.5);
+            break;
+          }
         }
       }
 

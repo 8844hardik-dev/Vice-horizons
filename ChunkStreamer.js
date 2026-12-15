@@ -17,6 +17,13 @@ export class ChunkStreamer {
     this.paused = false;
   }
 
+  setQuality(quality) {
+    this.generator.setQuality(quality);
+    for (const data of this.activeChunks.values()) {
+      this.generator.applyQualityToChunk(data.group);
+    }
+  }
+
   static worldToChunk(x, z) {
     return {
       cx: Math.floor((x + WORLD_CONFIG.CHUNK_SIZE * 0.5) / WORLD_CONFIG.CHUNK_SIZE),

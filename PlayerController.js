@@ -464,7 +464,7 @@ export class PlayerController {
         this._ropeMesh.lookAt(this.grapple.target);
       }
     } else {
-      if (wantJump && this._jumpCooldown <= 0 && pos.y < (this.inInterior ? 261.25 : 1.25)) {
+      if (wantJump && this._jumpCooldown <= 0 && Math.abs(this.body.linvel().y) < 0.75 && (this.inInterior ? pos.y < 266.0 : pos.y < 1.25)) {
         vy = 8.2;
         this._jumpCooldown = 0.45;
       }

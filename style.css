@@ -1066,3 +1066,19 @@ body {
   border-color: #c084fc;
   color: #fde047;
 }
+
+.gfx-btn {
+  padding: 5px 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(44, 232, 245, 0.45);
+  background: rgba(16, 10, 28, 0.78);
+  color: #2ce8f5;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.6px;
+  cursor: pointer;
+  backdrop-filter: blur(6px);
+}
+.gfx-btn:active {
+  transform: scale(0.95);
+}

@@ -12,6 +12,9 @@ export const WORLD_CONFIG = {
   HORIZON_RING_RADIUS: 3, // 7x7 dynamic streaming ring
   MAX_CHUNKS_PER_FRAME: 1,
 
+  // Graphics Quality Presets: 'LOW' | 'MEDIUM' | 'HIGH'
+  DEFAULT_QUALITY: 'MEDIUM',
+
   // Memory & performance budget (4GB RAM / iGPU friendly)
   MAX_PIXEL_RATIO: 1.5,
   MIN_RES_SCALE: 0.55,

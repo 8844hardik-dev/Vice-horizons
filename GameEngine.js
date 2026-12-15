@@ -88,6 +88,44 @@ export class GameEngine {
     this._lastTime = performance.now();
     this._fpsAccum = 0;
     this._fpsFrames = 0;
+    this.quality = localStorage.getItem('vh_quality') || WORLD_CONFIG.DEFAULT_QUALITY;
+  }
+
+  cycleQuality() {
+    const order = ['LOW', 'MEDIUM', 'HIGH'];
+    const next = order[(order.indexOf(this.quality) + 1) % order.length];
+    this.setQuality(next);
+  }
+
+  setQuality(quality, silent = false) {
+    this.quality = quality;
+    localStorage.setItem('vh_quality', quality);
+    if (this.post) this.post.setQuality(quality);
+    if (this.atmosphere) this.atmosphere.setQuality(quality);
+    if (this.chunkStreamer) this.chunkStreamer.setQuality(quality);
+
+    if (quality === 'LOW') {
+      WORLD_CONFIG.MIN_RES_SCALE = 0.5;
+      WORLD_CONFIG.MAX_RES_SCALE = 0.72;
+      this.dynamicRes.scale = 0.72;
+    } else if (quality === 'MEDIUM') {
+      WORLD_CONFIG.MIN_RES_SCALE = 0.6;
+      WORLD_CONFIG.MAX_RES_SCALE = 0.9;
+      this.dynamicRes.scale = 0.85;
+    } else {
+      WORLD_CONFIG.MIN_RES_SCALE = 0.75;
+      WORLD_CONFIG.MAX_RES_SCALE = 1.0;
+      this.dynamicRes.scale = 1.0;
+    }
+    this.post.setSize(window.innerWidth, window.innerHeight, this.dynamicRes.getEffectivePixelRatio());
+
+    if (this.ui.gfxBtn) {
+      const label = quality === 'MEDIUM' ? 'MED' : quality;
+      this.ui.gfxBtn.textContent = `GFX: ${label}`;
+    }
+    if (!silent) {
+      this.showToast(`GRAPHICS: ${quality}`, 1.8);
+    }
   }
 
   showToast(text, duration = 2.4) {
@@ -124,15 +162,18 @@ export class GameEngine {
     this.club = new ClubInterior(this.scene, this.physicsWorld);
     this.susanoo = new SusanooSystem(this.scene);
     this.remotePlayers = new RemotePlayerManager(this.scene);
+    this.setQuality(this.quality, true);
 
     this.club.onEnterClub = () => {
       this.chunkStreamer.paused = true;
       this.worldBorder.group.visible = false;
-      this.showToast('WELCOME TO CLUB MALIBU!', 2.4);
+      this.atmosphere.setClubMode(true);
+      this.showToast('WELCOME TO CLUB MALIBU (2 FLOORS)!', 2.4);
     };
     this.club.onExitClub = () => {
       this.chunkStreamer.paused = false;
       this.worldBorder.group.visible = true;
+      this.atmosphere.setClubMode(false);
       this.showToast('EXITED CLUB • GUARDS CLEARED', 2.2);
     };
     this.club.onGuardShoot = (from, to) => {
@@ -389,7 +430,7 @@ export class GameEngine {
     };
 
     this._bindEvents();
-    this.atmosphere.update(this.player.position);
+    this.atmosphere.update(this.player.position, dt);
     this.post.render();
 
     onStage(100, 'Ready! Choose Solo or Multiplayer Room.');
@@ -625,6 +666,7 @@ export class GameEngine {
       if (e.code === 'Digit4') this.selectWeapon('KATANA');
       if (e.code === 'Digit5') this.selectWeapon('CLAW');
       if (e.code === 'KeyP') this.ui.perfPanel.classList.toggle('hidden');
+      if (e.code === 'KeyG') this.cycleQuality();
     });
   }
 

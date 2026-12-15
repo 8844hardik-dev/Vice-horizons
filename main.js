@@ -38,6 +38,8 @@ const btnJump = document.getElementById('btn-jump');
 const btnSprint = document.getElementById('btn-sprint');
 const btnCar = document.getElementById('btn-car');
 const btnCam = document.getElementById('btn-cam');
+const gfxBtn = document.getElementById('gfx-btn');
+if (gfxBtn) gfxBtn.addEventListener('click', () => engine.cycleQuality());
 const btnScope = document.getElementById('btn-scope');
 const btnDrink = document.getElementById('btn-drink');
 const btnSusanoo = document.getElementById('btn-susanoo');
@@ -55,6 +57,7 @@ const btnPassExit = document.getElementById('btn-pass-exit');
 
 const ui = {
   minimapCanvas,
+  gfxBtn: document.getElementById('gfx-btn'),
   fullMapCanvas,
   wastedOverlay: document.getElementById('wasted-overlay'),
   hpFill: document.getElementById('hp-fill'),

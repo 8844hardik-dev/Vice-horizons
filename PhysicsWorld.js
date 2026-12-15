@@ -100,6 +100,20 @@ export class PhysicsWorld {
     return body;
   }
 
+  createStaticRamp(x, y, z, w, h, d, rotX = 0) {
+    if (!this.world) return null;
+    const half = rotX * 0.5;
+    const rbDesc = this.RAPIER.RigidBodyDesc.fixed()
+      .setTranslation(x, y, z)
+      .setRotation({ x: Math.sin(half), y: 0, z: 0, w: Math.cos(half) });
+    const body = this.world.createRigidBody(rbDesc);
+    const col = this.RAPIER.ColliderDesc.cuboid(w * 0.5, h * 0.5, d * 0.5)
+      .setFriction(0.15)
+      .setRestitution(0.0);
+    this.world.createCollider(col, body);
+    return body;
+  }
+
   removeBody(body) {
     if (body && this.world) {
       this.world.removeRigidBody(body);

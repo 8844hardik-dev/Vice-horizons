@@ -42,17 +42,20 @@ function createClubSignTex() {
   ctx.fillText('CLUB MALIBU', 256, 50);
   ctx.font = 'bold 20px sans-serif';
   ctx.fillStyle = '#2ce8f5';
-  ctx.fillText('BAR  •  VIP LOUNGE  •  DANCE', 256, 94);
+  ctx.fillText('BAR  •  VIP LOUNGE  •  2ND FLOOR', 256, 94);
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }
 
 /**
- * Walkable Nightclub & Bar Interior ("CLUB MALIBU"):
+ * Walkable 2-Floor Nightclub & Bar Interior ("CLUB MALIBU"):
  * - Exterior building in Vice Point with glowing Entry Circle
- * - Isolated walkable interior room (dance floor, DJ booth, Bar counter + Bartender,
- *   Premium VIP Lounge stage, Club NPCs, and hostile Club Guards if you attack inside).
+ * - Bright, richly decorated 2-floor interior:
+ *   Ground floor: Dance floor, DJ booth + speaker stacks, Bar + stools + shelves,
+ *   VIP stage, Lounge booths, Stairs to 2nd Floor Mezzanine.
+ *   2nd floor: Mezzanine balcony overlooking dance floor, neon railings, VIP lounge sofas & tables.
+ * - Mix of dancing NPCs and seated NPCs (on bar stools & sofas).
  */
 export class ClubInterior {
   constructor(scene, physicsWorld) {
@@ -66,6 +69,8 @@ export class ClubInterior {
     this.intGroup.visible = false;
 
     this.danceTiles = [];
+    this.eqBars = [];
+    this.spotBeams = [];
     this.clubNpcs = [];
     this.guards = [];
     this.vipDancer = null;
@@ -103,7 +108,6 @@ export class ClubInterior {
     );
     sign.position.set(x, 10.2, z + 6.6);
 
-    // Entrance awning & double doors
     const awning = new THREE.Mesh(new THREE.BoxGeometry(5.5, 0.3, 2.4), neonCyan);
     awning.position.set(x, 3.6, z + 7.4);
     const door = new THREE.Mesh(new THREE.BoxGeometry(3.4, 3.2, 0.2), new THREE.MeshBasicMaterial({ color: '#2b123f' }));
@@ -119,23 +123,63 @@ export class ClubInterior {
     this.extGroup.add(building, trim, sign, awning, door, this.extRing);
   }
 
+  _addSofaBooth(x, y, z, rotY = 0) {
+    const g = new THREE.Group();
+    g.position.set(x, y, z);
+    g.rotation.y = rotY;
+
+    const velvetMat = new THREE.MeshStandardMaterial({ color: '#7a1248', roughness: 0.6 });
+    const baseMat = new THREE.MeshStandardMaterial({ color: '#181024', roughness: 0.5 });
+    const tableMat = new THREE.MeshStandardMaterial({ color: '#1e293b', roughness: 0.25, metalness: 0.5 });
+    const neonTrim = new THREE.MeshBasicMaterial({ color: '#2ce8f5' });
+
+    const seat = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.5, 1.2), velvetMat);
+    seat.position.set(0, 0.25, -0.75);
+    const back = new THREE.Mesh(new THREE.BoxGeometry(3.4, 1.0, 0.3), velvetMat);
+    back.position.set(0, 0.75, -1.25);
+
+    const table = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.65, 1.0), tableMat);
+    table.position.set(0, 0.325, 0.55);
+    const tableRim = new THREE.Mesh(new THREE.BoxGeometry(2.28, 0.06, 1.08), neonTrim);
+    tableRim.position.set(0, 0.66, 0.55);
+
+    const lamp = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.18, 0.26, 8), new THREE.MeshBasicMaterial({ color: '#ffd166' }));
+    lamp.position.set(0, 0.82, 0.55);
+
+    g.add(seat, back, table, tableRim, lamp);
+    this.intGroup.add(g);
+  }
+
   _buildInterior() {
     const cx = CLUB_ROOM.x;
     const cy = CLUB_ROOM.y;
     const cz = CLUB_ROOM.z;
 
-    // Static Rapier floor & walls for isolated interior room (32m x 28m) at y=260
+    // Static Rapier floor & outer walls (32m x 28m, 9.6m tall for 2 floors)
     this.physicsWorld.createStaticBox(cx, cy - 0.5, cz, 34, 1, 30);
-    this.physicsWorld.createStaticBox(cx, cy + 3.5, cz - 14.5, 34, 7, 1);
-    this.physicsWorld.createStaticBox(cx, cy + 3.5, cz + 14.5, 34, 7, 1);
-    this.physicsWorld.createStaticBox(cx - 16.5, cy + 3.5, cz, 1, 7, 30);
-    this.physicsWorld.createStaticBox(cx + 16.5, cy + 3.5, cz, 1, 7, 30);
+    this.physicsWorld.createStaticBox(cx, cy + 4.8, cz - 14.5, 34, 9.6, 1);
+    this.physicsWorld.createStaticBox(cx, cy + 4.8, cz + 14.5, 34, 9.6, 1);
+    this.physicsWorld.createStaticBox(cx - 16.5, cy + 4.8, cz, 1, 9.6, 30);
+    this.physicsWorld.createStaticBox(cx + 16.5, cy + 4.8, cz, 1, 9.6, 30);
 
-    const floorMat = new THREE.MeshStandardMaterial({ color: '#140c24', roughness: 0.4, metalness: 0.4 });
-    const wallMat = new THREE.MeshStandardMaterial({ color: '#1e1033', roughness: 0.75 });
+    // Interior Lighting (Bright, vibrant, zero sun bleed)
+    const danceLight = new THREE.PointLight('#ff2a85', 45, 32, 1.4);
+    danceLight.position.set(cx, cy + 7.2, cz);
+    const barLight = new THREE.PointLight('#ffd166', 32, 22, 1.5);
+    barLight.position.set(CLUB_ROOM.barX - 1.0, cy + 3.6, CLUB_ROOM.barZ);
+    const vipLight = new THREE.PointLight('#2ce8f5', 32, 22, 1.5);
+    vipLight.position.set(CLUB_ROOM.vipX + 1.5, cy + 3.6, CLUB_ROOM.vipZ);
+    const upperLight = new THREE.PointLight('#c77dff', 38, 28, 1.4);
+    upperLight.position.set(cx - 2, cy + 8.4, cz - 8);
+    this.intGroup.add(danceLight, barLight, vipLight, upperLight);
+
+    const floorMat = new THREE.MeshStandardMaterial({ color: '#1b1130', roughness: 0.62, metalness: 0.18 });
+    const wallMat = new THREE.MeshStandardMaterial({ color: '#261442', roughness: 0.72, metalness: 0.1 });
+    const mezzMat = new THREE.MeshStandardMaterial({ color: '#22143a', roughness: 0.55, metalness: 0.2 });
     const pinkMat = new THREE.MeshBasicMaterial({ color: '#ff2a85' });
     const cyanMat = new THREE.MeshBasicMaterial({ color: '#2ce8f5' });
     const goldMat = new THREE.MeshBasicMaterial({ color: '#ffd166' });
+    const purpleMat = new THREE.MeshBasicMaterial({ color: '#c77dff' });
 
     const floor = new THREE.Mesh(new THREE.PlaneGeometry(32, 28), floorMat);
     floor.rotation.x = -Math.PI / 2;
@@ -144,23 +188,27 @@ export class ClubInterior {
 
     const ceil = new THREE.Mesh(new THREE.PlaneGeometry(32, 28), wallMat);
     ceil.rotation.x = Math.PI / 2;
-    ceil.position.set(cx, cy + 6.8, cz);
+    ceil.position.set(cx, cy + 9.4, cz);
     this.intGroup.add(ceil);
 
-    // 4 Interior Walls + Neon strips
-    const backW = new THREE.Mesh(new THREE.BoxGeometry(32, 7, 0.5), wallMat);
-    backW.position.set(cx, cy + 3.5, cz - 14);
+    // 4 Interior Walls + Double-Height Neon Strips
+    const backW = new THREE.Mesh(new THREE.BoxGeometry(32, 9.6, 0.5), wallMat);
+    backW.position.set(cx, cy + 4.8, cz - 14);
     const frontW = backW.clone();
-    frontW.position.set(cx, cy + 3.5, cz + 14);
-    const leftW = new THREE.Mesh(new THREE.BoxGeometry(0.5, 7, 28), wallMat);
-    leftW.position.set(cx - 16, cy + 3.5, cz);
+    frontW.position.set(cx, cy + 4.8, cz + 14);
+    const leftW = new THREE.Mesh(new THREE.BoxGeometry(0.5, 9.6, 28), wallMat);
+    leftW.position.set(cx - 16, cy + 4.8, cz);
     const rightW = leftW.clone();
-    rightW.position.set(cx + 16, cy + 3.5, cz);
+    rightW.position.set(cx + 16, cy + 4.8, cz);
     this.intGroup.add(backW, frontW, leftW, rightW);
 
-    const neonStrip = new THREE.Mesh(new THREE.BoxGeometry(31, 0.25, 0.25), pinkMat);
-    neonStrip.position.set(cx, cy + 5.8, cz - 13.6);
-    this.intGroup.add(neonStrip);
+    const neonN = new THREE.Mesh(new THREE.BoxGeometry(30, 0.22, 0.2), pinkMat);
+    neonN.position.set(cx, cy + 7.6, cz - 13.65);
+    const neonW = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.22, 26), cyanMat);
+    neonW.position.set(cx - 15.65, cy + 7.6, cz);
+    const neonE = neonW.clone();
+    neonE.position.set(cx + 15.65, cy + 7.6, cz);
+    this.intGroup.add(neonN, neonW, neonE);
 
     // Animated Neon Dance Floor (4x4 tiles)
     const tileColors = ['#ff2a85', '#2ce8f5', '#ffd166', '#a855f7'];
@@ -169,7 +217,7 @@ export class ClubInterior {
         const mat = new THREE.MeshBasicMaterial({
           color: tileColors[(r + c) % tileColors.length],
           transparent: true,
-          opacity: 0.45
+          opacity: 0.62
         });
         const tile = new THREE.Mesh(new THREE.PlaneGeometry(2.1, 2.1), mat);
         tile.rotation.x = -Math.PI / 2;
@@ -179,27 +227,88 @@ export class ClubInterior {
       }
     }
 
-    // DJ Booth at North end
-    const djBooth = new THREE.Mesh(new THREE.BoxGeometry(5.5, 1.3, 1.8), new THREE.MeshStandardMaterial({ color: '#0f172a', roughness: 0.3 }));
-    djBooth.position.set(cx, cy + 0.65, cz - 10.5);
-    const djTrim = new THREE.Mesh(new THREE.BoxGeometry(5.7, 0.15, 1.9), cyanMat);
-    djTrim.position.set(cx, cy + 1.32, cz - 10.5);
+    // Overhead Disco Truss & Rotating Spotlight Cones
+    const truss = new THREE.Mesh(new THREE.BoxGeometry(9.5, 0.25, 9.5), new THREE.MeshStandardMaterial({ color: '#111827', metalness: 0.7 }));
+    truss.position.set(cx, cy + 8.6, cz);
+    this.intGroup.add(truss);
+    for (let i = 0; i < 4; i++) {
+      const a = (i / 4) * Math.PI * 2;
+      const cone = new THREE.Mesh(
+        new THREE.ConeGeometry(2.4, 7.6, 14, 1, true),
+        new THREE.MeshBasicMaterial({
+          color: i % 2 === 0 ? '#ff2a85' : '#2ce8f5',
+          transparent: true,
+          opacity: 0.14,
+          side: THREE.DoubleSide,
+          depthWrite: false
+        })
+      );
+      cone.position.set(cx + Math.cos(a) * 2.6, cy + 4.7, cz + Math.sin(a) * 2.6);
+      cone.rotation.z = Math.cos(a) * 0.22;
+      cone.rotation.x = Math.sin(a) * 0.22;
+      this.intGroup.add(cone);
+      this.spotBeams.push(cone);
+    }
+
+    // DJ Booth + Turntables + Speaker Stacks + Equalizer Bars (North end)
+    const djBooth = new THREE.Mesh(new THREE.BoxGeometry(6.2, 1.35, 2.0), new THREE.MeshStandardMaterial({ color: '#0f172a', roughness: 0.3 }));
+    djBooth.position.set(cx, cy + 0.675, cz - 10.5);
+    const djTrim = new THREE.Mesh(new THREE.BoxGeometry(6.4, 0.16, 2.1), cyanMat);
+    djTrim.position.set(cx, cy + 1.38, cz - 10.5);
     this.intGroup.add(djBooth, djTrim);
 
-    // Bar Counter (East side) + Neon Bottles + Bartender
+    for (const sx of [-1.2, 1.2]) {
+      const deck = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.08, 12), new THREE.MeshStandardMaterial({ color: '#111827' }));
+      deck.position.set(cx + sx, cy + 1.48, cz - 10.5);
+      this.intGroup.add(deck);
+    }
+    for (const spx of [-4.4, 4.4]) {
+      const spk = new THREE.Mesh(new THREE.BoxGeometry(1.6, 3.2, 1.5), new THREE.MeshStandardMaterial({ color: '#090d16', roughness: 0.5 }));
+      spk.position.set(cx + spx, cy + 1.6, cz - 10.6);
+      const woofer = new THREE.Mesh(new THREE.RingGeometry(0.32, 0.52, 16), pinkMat);
+      woofer.position.set(cx + spx, cy + 2.1, cz - 9.83);
+      this.intGroup.add(spk, woofer);
+    }
+    for (let e = 0; e < 7; e++) {
+      const eq = new THREE.Mesh(new THREE.BoxGeometry(0.45, 1.4, 0.12), e % 2 === 0 ? pinkMat : cyanMat);
+      eq.position.set(cx - 2.1 + e * 0.7, cy + 2.3, cz - 11.4);
+      this.intGroup.add(eq);
+      this.eqBars.push(eq);
+    }
+
+    // Bar Counter (East side) + Neon Bottle Shelves + Bar Stools + Bartender
     const barCounter = new THREE.Mesh(new THREE.BoxGeometry(2.2, 1.2, 8.5), new THREE.MeshStandardMaterial({ color: '#2b1438', roughness: 0.4 }));
     barCounter.position.set(CLUB_ROOM.barX + 1.4, cy + 0.6, CLUB_ROOM.barZ);
     const barTop = new THREE.Mesh(new THREE.BoxGeometry(2.5, 0.14, 8.8), goldMat);
     barTop.position.set(CLUB_ROOM.barX + 1.4, cy + 1.24, CLUB_ROOM.barZ);
-    this.intGroup.add(barCounter, barTop);
+    const backShelf = new THREE.Mesh(new THREE.BoxGeometry(0.6, 3.4, 7.6), new THREE.MeshStandardMaterial({ color: '#190b28', roughness: 0.5 }));
+    backShelf.position.set(CLUB_ROOM.barX + 4.4, cy + 1.7, CLUB_ROOM.barZ);
+    this.intGroup.add(barCounter, barTop, backShelf);
 
     for (let i = 0; i < 6; i++) {
       const bottle = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.08, 0.09, 0.36, 6),
+        new THREE.CylinderGeometry(0.08, 0.09, 0.38, 6),
         i % 2 === 0 ? cyanMat : pinkMat
       );
       bottle.position.set(CLUB_ROOM.barX + 1.6, cy + 1.48, CLUB_ROOM.barZ - 3 + i * 1.1);
       this.intGroup.add(bottle);
+
+      const shelfBottle = bottle.clone();
+      shelfBottle.position.set(CLUB_ROOM.barX + 4.1, cy + 2.1 + (i % 2) * 0.85, CLUB_ROOM.barZ - 2.8 + i * 1.05);
+      this.intGroup.add(shelfBottle);
+    }
+
+    // 4 Bar Stools
+    const stoolMat = new THREE.MeshStandardMaterial({ color: '#ff2a85', roughness: 0.45 });
+    const legMat = new THREE.MeshStandardMaterial({ color: '#cbd5e1', metalness: 0.8, roughness: 0.25 });
+    for (let s = 0; s < 4; s++) {
+      const sz = CLUB_ROOM.barZ - 2.7 + s * 1.8;
+      const sx = CLUB_ROOM.barX - 0.35;
+      const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 0.72, 8), legMat);
+      stem.position.set(sx, cy + 0.36, sz);
+      const cushion = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.3, 0.14, 12), stoolMat);
+      cushion.position.set(sx, cy + 0.75, sz);
+      this.intGroup.add(stem, cushion);
     }
 
     this.bartender = createHumanRig({ shirtColor: '#ffffff', pantsColor: '#0f172a', hasCollar: true });
@@ -207,14 +316,14 @@ export class ClubInterior {
     this.bartender.root.rotation.y = -Math.PI * 0.5;
     this.intGroup.add(this.bartender.root);
 
-    // Premium VIP Lounge (West side: stage + velvet rope + clothed VIP dancer)
+    // VIP Lounge Stage (West side)
     const vipStage = new THREE.Mesh(new THREE.BoxGeometry(6.5, 0.45, 7.5), new THREE.MeshStandardMaterial({ color: '#240b36', roughness: 0.35 }));
     vipStage.position.set(CLUB_ROOM.vipX, cy + 0.225, CLUB_ROOM.vipZ);
     const vipRing = new THREE.Mesh(new THREE.TorusGeometry(2.1, 0.08, 8, 24), pinkMat);
     vipRing.rotation.x = Math.PI / 2;
     vipRing.position.set(CLUB_ROOM.vipX, cy + 0.48, CLUB_ROOM.vipZ);
-    const vipPole = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 6.2, 8), goldMat);
-    vipPole.position.set(CLUB_ROOM.vipX, cy + 3.3, CLUB_ROOM.vipZ);
+    const vipPole = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 4.0, 8), goldMat);
+    vipPole.position.set(CLUB_ROOM.vipX, cy + 2.4, CLUB_ROOM.vipZ);
     this.intGroup.add(vipStage, vipRing, vipPole);
 
     this.vipDancer = createHumanRig({
@@ -226,19 +335,118 @@ export class ClubInterior {
     this.vipDancer.root.position.set(CLUB_ROOM.vipX, cy + 0.45, CLUB_ROOM.vipZ + 0.8);
     this.intGroup.add(this.vipDancer.root);
 
-    // 3 Club Patrons on dance floor
-    const patronCoords = [
-      [cx - 2.2, cz - 1.5, '#2ce8f5'],
-      [cx + 2.4, cz + 1.2, '#ffd166'],
-      [cx - 1.2, cz + 2.8, '#c77dff']
+    // Ground-floor Lounge Booths
+    this._addSofaBooth(cx - 10.5, cy, cz + 7.5, Math.PI * 0.5);
+    this._addSofaBooth(cx - 10.5, cy, cz + 11.2, Math.PI * 0.5);
+
+    // ==================== 2ND FLOOR MEZZANINE & STAIRS ====================
+    const y2 = cy + 4.2;
+    // West Balcony (10m x 16m) + North Overlook (22m x 7m)
+    this.physicsWorld.createStaticBox(cx - 11, y2 - 0.25, cz - 2, 10, 0.5, 16);
+    this.physicsWorld.createStaticBox(cx, y2 - 0.25, cz - 10.5, 22, 0.5, 7);
+    // East Landing at top of stairs
+    this.physicsWorld.createStaticBox(cx + 12.2, y2 - 0.25, cz - 8.5, 7.6, 0.5, 11);
+
+    const westDeck = new THREE.Mesh(new THREE.BoxGeometry(10, 0.4, 16), mezzMat);
+    westDeck.position.set(cx - 11, y2 - 0.2, cz - 2);
+    const northDeck = new THREE.Mesh(new THREE.BoxGeometry(22, 0.4, 7), mezzMat);
+    northDeck.position.set(cx, y2 - 0.2, cz - 10.5);
+    const eastLanding = new THREE.Mesh(new THREE.BoxGeometry(7.6, 0.4, 11), mezzMat);
+    eastLanding.position.set(cx + 12.2, y2 - 0.2, cz - 8.5);
+    this.intGroup.add(westDeck, northDeck, eastLanding);
+
+    // Glass & Neon Railings along 2nd floor inner edges
+    const glassMat = new THREE.MeshStandardMaterial({
+      color: '#2ce8f5',
+      transparent: true,
+      opacity: 0.28,
+      roughness: 0.1
+    });
+    const addRail = (rx, rz, rw, rd) => {
+      const glass = new THREE.Mesh(new THREE.BoxGeometry(rw, 1.0, rd), glassMat);
+      glass.position.set(rx, y2 + 0.5, rz);
+      const railTop = new THREE.Mesh(new THREE.BoxGeometry(rw + 0.06, 0.08, rd + 0.06), pinkMat);
+      railTop.position.set(rx, y2 + 1.02, rz);
+      this.intGroup.add(glass, railTop);
+      this.physicsWorld.createStaticBox(rx, y2 + 0.5, rz, rw, 1.0, rd);
+    };
+    addRail(cx - 6.0, cz + 0.5, 0.15, 11);
+    addRail(cx, cz - 7.0, 12, 0.15);
+    addRail(cx + 8.5, cz - 8.5, 0.15, 11);
+
+    // Smooth Walkable Staircase Ramp on East-South side (z: cz+7 -> cz-3)
+    const stairX = cx + 12.5;
+    const stairZ0 = cz + 7.0;
+    const stairZ1 = cz - 3.0;
+    const stairLen = Math.hypot(stairZ0 - stairZ1, 4.2);
+    const stairPitch = Math.atan2(4.2, stairZ0 - stairZ1); // positive tilt upward toward -Z
+    this.physicsWorld.createStaticRamp(stairX, cy + 2.0, (stairZ0 + stairZ1) * 0.5, 3.6, 0.35, stairLen, stairPitch);
+
+    // Visual glowing steps
+    const stepCount = 14;
+    for (let i = 0; i < stepCount; i++) {
+      const t = (i + 0.5) / stepCount;
+      const sy = cy + t * 4.2;
+      const sz = THREE.MathUtils.lerp(stairZ0, stairZ1, t);
+      const step = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.22, 0.72), mezzMat);
+      step.position.set(stairX, sy - 0.1, sz);
+      const stepTrim = new THREE.Mesh(new THREE.BoxGeometry(3.42, 0.05, 0.08), i % 2 === 0 ? cyanMat : pinkMat);
+      stepTrim.position.set(stairX, sy + 0.02, sz + 0.34);
+      this.intGroup.add(step, stepTrim);
+    }
+
+    // 2nd Floor VIP Lounge Booths & Neon Sign
+    this._addSofaBooth(cx - 11.2, y2, cz - 4.5, Math.PI * 0.5);
+    this._addSofaBooth(cx - 11.2, y2, cz + 1.5, Math.PI * 0.5);
+    this._addSofaBooth(cx, y2, cz - 11.5, 0);
+    const upperSign = new THREE.Mesh(new THREE.BoxGeometry(8, 0.9, 0.2), purpleMat);
+    upperSign.position.set(cx, y2 + 2.8, cz - 13.6);
+    this.intGroup.add(upperSign);
+
+    // ==================== CLUB NPCs: DANCING & SITTING ====================
+    // 5 Dancing Patrons (ground dance floor + 2nd floor)
+    const danceCoords = [
+      [cx - 2.2, cy, cz - 1.5, '#2ce8f5'],
+      [cx + 2.4, cy, cz + 1.2, '#ffd166'],
+      [cx - 1.2, cy, cz + 2.8, '#c77dff'],
+      [cx + 1.8, cy, cz - 2.6, '#ff6b9d'],
+      [cx - 8.5, y2, cz - 9.2, '#72efdd']
     ];
-    for (const [px, pz, col] of patronCoords) {
+    for (const [px, py, pz, col] of danceCoords) {
       const rig = createHumanRig({ shirtColor: col, pantsColor: '#1f2937', hasShades: true });
-      rig.root.position.set(px, cy, pz);
+      rig.root.position.set(px, py, pz);
       this.intGroup.add(rig.root);
       this.clubNpcs.push({
         mesh: rig.root,
         parts: rig.parts,
+        mode: 'dance',
+        phase: Math.random() * 6,
+        hp: 80,
+        dead: false
+      });
+    }
+
+    // 4 Sitting Patrons (2 on Bar Stools, 2 on Lounge Sofas)
+    const sitCoords = [
+      [CLUB_ROOM.barX - 0.35, cy + 0.36, CLUB_ROOM.barZ - 2.7, Math.PI * 0.5, '#ff8c42'],
+      [CLUB_ROOM.barX - 0.35, cy + 0.36, CLUB_ROOM.barZ + 0.9, Math.PI * 0.5, '#ffffff'],
+      [cx - 11.2, cy + 0.18, cz + 7.5, Math.PI * 0.5, '#2ce8f5'],
+      [cx - 11.9, y2 + 0.18, cz - 4.5, Math.PI * 0.5, '#ff2a85']
+    ];
+    for (const [px, py, pz, ry, col] of sitCoords) {
+      const rig = createHumanRig({ shirtColor: col, pantsColor: '#0f172a', hasShades: true });
+      rig.root.position.set(px, py, pz);
+      rig.root.rotation.y = ry;
+      // Seated leg pose
+      rig.parts.leftLeg.rotation.x = -Math.PI * 0.46;
+      rig.parts.rightLeg.rotation.x = -Math.PI * 0.46;
+      rig.parts.leftArm.rotation.x = -0.35;
+      rig.parts.rightArm.rotation.x = -0.55;
+      this.intGroup.add(rig.root);
+      this.clubNpcs.push({
+        mesh: rig.root,
+        parts: rig.parts,
+        mode: 'sit',
         phase: Math.random() * 6,
         hp: 80,
         dead: false
@@ -257,7 +465,7 @@ export class ClubInterior {
 
   isNearBar(playerPos) {
     if (!this.inClub) return false;
-    return Math.hypot(playerPos.x - CLUB_ROOM.barX, playerPos.z - CLUB_ROOM.barZ) < 4.2;
+    return Math.hypot(playerPos.x - CLUB_ROOM.barX, playerPos.z - CLUB_ROOM.barZ) < 4.5;
   }
 
   _spawnClubGuards() {
@@ -359,19 +567,35 @@ export class ClubInterior {
       }
     }
 
-    // Animate VIP Stage Dancer & Club Patrons
     const t = performance.now() * 0.004;
+    for (let i = 0; i < this.eqBars.length; i++) {
+      this.eqBars[i].scale.y = 0.4 + Math.abs(Math.sin(t * 2.2 + i * 0.8)) * 1.1;
+    }
+    for (let i = 0; i < this.spotBeams.length; i++) {
+      this.spotBeams[i].rotation.y = t * 0.5 + i * 1.5;
+    }
+
     if (this.vipDancer) {
       this.vipDancer.root.rotation.y = Math.sin(t * 0.7) * 0.9;
       this.vipDancer.parts.rig.position.y = Math.abs(Math.sin(t * 2)) * 0.08;
       this.vipDancer.parts.leftArm.rotation.z = 0.6 + Math.sin(t * 2) * 0.35;
       this.vipDancer.parts.rightArm.rotation.z = -0.6 - Math.sin(t * 2) * 0.35;
     }
+
     for (const n of this.clubNpcs) {
       if (n.dead) continue;
       n.phase += dt * 4.5;
-      n.parts.rig.position.y = Math.abs(Math.sin(n.phase)) * 0.06;
-      n.mesh.rotation.y += dt * 0.6;
+      if (n.mode === 'dance') {
+        n.parts.rig.position.y = Math.abs(Math.sin(n.phase)) * 0.07;
+        n.parts.leftArm.rotation.z = 0.45 + Math.sin(n.phase) * 0.35;
+        n.parts.rightArm.rotation.z = -0.45 - Math.cos(n.phase) * 0.35;
+        n.parts.torso.rotation.y = Math.sin(n.phase * 0.5) * 0.25;
+        n.mesh.rotation.y += dt * 0.5;
+      } else {
+        // Seated groove (subtle head/arm nod)
+        n.parts.torso.rotation.x = Math.sin(n.phase * 0.4) * 0.06;
+        n.parts.rightArm.rotation.x = -0.55 + Math.sin(n.phase * 0.6) * 0.1;
+      }
     }
 
     // Update Hostile Club Guards
@@ -407,7 +631,7 @@ export class ClubInterior {
     // Check Exit Circle -> leave club & clear all guards
     if (this._cooldown <= 0) {
       const dExit = Math.hypot(player.position.x - CLUB_ROOM.exitX, player.position.z - CLUB_ROOM.exitZ);
-      if (dExit < 2.1) {
+      if (dExit < 2.1 && Math.abs(player.position.y - CLUB_ROOM.y) < 2.5) {
         this.inClub = false;
         this._cooldown = 1.6;
         this.intGroup.visible = false;

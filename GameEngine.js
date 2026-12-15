@@ -431,7 +431,7 @@ export class GameEngine {
     };
 
     this._bindEvents();
-    this.atmosphere.update(this.player.position, dt);
+    this.atmosphere.update(this.player.position, 0.016);
     this.post.render();
 
     onStage(100, 'Ready! Choose Solo or Multiplayer Room.');
@@ -701,7 +701,7 @@ export class GameEngine {
         this.physicsWorld.step(dt);
         this.player.update(dt, this.camera);
         this.chunkStreamer.update(this.player.position, dt);
-        this.atmosphere.update(this.player.position);
+        this.atmosphere.update(this.player.position, dt);
         if (!this.club.inClub) this.worldBorder.update(this.player.position, dt);
 
         this.weapons.update(
